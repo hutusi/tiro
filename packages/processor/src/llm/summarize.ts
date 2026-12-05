@@ -139,6 +139,45 @@ export function simplifiedQuotes(text: string): string {
   return text.replace(/[「」『』]/g, (mark) => CORNER_TO_CURLY[mark] ?? mark);
 }
 
+const HALF_TO_FULL: Readonly<Record<string, string>> = {
+  ",": "，",
+  ":": "：",
+  ";": "；",
+  "!": "！",
+  "?": "？",
+};
+
+/** A half-width mark that ends a Chinese word or a closing mark after one. */
+const AFTER_CHINESE = /(?<=[\p{Script=Han}”’）》」』])([,:;!?]) */gu;
+/** A half-width comma, colon or semicolon that a Chinese word follows. Not `!`
+ * or `?`: those end names a Chinese sentence may carry on from (`Yahoo!的`). */
+const BEFORE_CHINESE = /([,:;]) *(?=\p{Script=Han})/gu;
+
+/**
+ * Chinese text with the half-width punctuation it slipped into written
+ * full-width.
+ *
+ * glm-5.3 sometimes writes a whole summary with `,` and `:` and no `，`.
+ * That was 3 of its first 14 summaries in the vault, all or nothing in each,
+ * against about 3 of 640 under glm-5.2. A deterministic pass beats more prompt
+ * wording for the same reason `simplifiedQuotes` exists: the prompt already
+ * asks for Chinese, and the model still slips.
+ *
+ * Only marks that touch Chinese change, so the English a Chinese summary
+ * quotes keeps its own punctuation: `RSS, Atom 和 RDF`, `3:2`, `10:30` and
+ * `1,000` are left alone. A space after a changed mark goes too, because
+ * full-width punctuation carries its own spacing.
+ */
+export function fullWidthPunctuation(text: string): string {
+  const toFull = (_: string, mark: string) => HALF_TO_FULL[mark] ?? mark;
+  return text.replace(AFTER_CHINESE, toFull).replace(BEFORE_CHINESE, toFull);
+}
+
+/** The Chinese a summary writes, in the punctuation Chinese text uses. */
+function chineseText(text: string): string {
+  return fullWidthPunctuation(simplifiedQuotes(text));
+}
+
 /**
  * Does this summary read as a finished thought rather than a cut one?
  *
@@ -452,11 +491,12 @@ function accept(
   const { title_zh, summary_orig, ...reply } = data;
   // Both routes that keep a reply come through here, so a cut summary's tags
   // are held to the same policy as a finished one's (ADR 0033), and its quotes
-  // are turned back too. Only the Chinese values: `summary_orig` is in the
-  // article's own language, which may write 「 」 itself.
+  // and punctuation are turned back too. Only the Chinese values:
+  // `summary_orig` is in the article's own language, which may write 「 」 or
+  // `,` after a Chinese name itself.
   const rest = {
     ...reply,
-    summary: simplifiedQuotes(reply.summary),
+    summary: chineseText(reply.summary),
     tags: writableTags(reply.tags, context.tagAliases, log, context.known, {
       current: context.currentTags,
     }),
@@ -466,7 +506,7 @@ function accept(
   // the pipeline's write stays a plain spread.
   if (!context.bilingual) return rest;
   const titleZh = acceptableTitleZh(
-    title_zh === undefined ? undefined : simplifiedQuotes(title_zh),
+    title_zh === undefined ? undefined : chineseText(title_zh),
     context.title,
   );
   const summaryOrig = context.sourceSummary

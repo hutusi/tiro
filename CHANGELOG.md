@@ -14,6 +14,17 @@ numbers carry on unbroken.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Chinese summaries keep Chinese punctuation.** Since the vault moved to
+  glm-5.3, about one summary in five has come back written with `,` and `:`
+  instead of `，` and `：`, all the way through, against about one in 200 under
+  glm-5.2. The processor now writes a half-width comma, colon, semicolon,
+  exclamation or question mark full-width wherever it touches Chinese, in the
+  summary and the Chinese title, as it already does for quotation marks.
+  English inside a summary keeps its own punctuation: `RSS, Atom 和 RDF`,
+  `3:2` and `Yahoo!` are left alone.
+
 ## [0.19.1] - 2026-11-27
 
 ### Fixed

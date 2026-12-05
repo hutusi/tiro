@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { DeadlineExceededError } from "../src/deadline.ts";
 import type { ChatFn } from "../src/llm/client.ts";
-import { summarize } from "../src/llm/summarize.ts";
+import { fullWidthPunctuation, summarize } from "../src/llm/summarize.ts";
 
 const baseOptions = {
   model: "test-model",
@@ -126,6 +126,32 @@ describe("summarize", () => {
     expect(result.summary).toBe("作者称之为“知识负担”，即‘看不见的’成本。");
     expect(result.titleZh).toBe("“知识”的代价");
     expect(result.summaryOrig).toBe("「侘寂」 is the author's word for it.");
+  });
+
+  /**
+   * glm-5.3 sometimes writes a whole summary half-width. These are its own
+   * words, from a vault summary of 2026-12-05.
+   */
+  test("writes half-width punctuation in Chinese full-width", async () => {
+    const { chat } = scripted([
+      JSON.stringify({
+        summary:
+          "这是一份完整工具目录,按类别组织,证明RSS远未消亡:它仍在生长; 你订阅了吗? 太好了!",
+        category: "ai",
+        tags: ["a"],
+        title_zh: "RSS宇宙:一份目录",
+        summary_orig: "黑客帝国, a film, is cited: see “Matrix”.",
+      }),
+    ]);
+    const result = await summarize({ ...baseOptions, chat, bilingual: true });
+    expect(result.summary).toBe(
+      "这是一份完整工具目录，按类别组织，证明RSS远未消亡：它仍在生长；你订阅了吗？太好了！",
+    );
+    expect(result.titleZh).toBe("RSS宇宙：一份目录");
+    // The source-language summary keeps its own punctuation.
+    expect(result.summaryOrig).toBe(
+      "黑客帝国, a film, is cited: see “Matrix”.",
+    );
   });
 
   test("a kept cut summary has its brackets written back too", async () => {
@@ -790,5 +816,52 @@ describe("summarize", () => {
       DeadlineExceededError,
     );
     expect(calls).toBe(1); // not 3 — the retry loop must not swallow it
+  });
+});
+
+describe("fullWidthPunctuation", () => {
+  test("changes a mark that ends a Chinese word, and the space after it", () => {
+    expect(fullWidthPunctuation("目录,按类别, 组织")).toBe(
+      "目录，按类别，组织",
+    );
+    expect(fullWidthPunctuation("为什么?因为!所以:然后;最后")).toBe(
+      "为什么？因为！所以：然后；最后",
+    );
+  });
+
+  test("changes a mark after a closing quote or bracket", () => {
+    expect(fullWidthPunctuation("称之为“王座”,而")).toBe("称之为“王座”，而");
+    expect(fullWidthPunctuation("（注释）,然后")).toBe("（注释），然后");
+  });
+
+  test("changes a comma, colon or semicolon that a Chinese word follows", () => {
+    expect(fullWidthPunctuation("支持RSS, 一切皆可订阅")).toBe(
+      "支持RSS，一切皆可订阅",
+    );
+    expect(fullWidthPunctuation("GPT-4:强大")).toBe("GPT-4：强大");
+  });
+
+  test("leaves English, numbers and addresses inside Chinese alone", () => {
+    for (const text of [
+      "处理 RSS, Atom 和 RDF",
+      "比例为3:2",
+      "上午10:30开始",
+      "共1,000篇",
+      "见https://example.com:8080/a",
+      "Yahoo!的历史",
+      "What?的意思",
+      "f(a, b)的结果",
+    ]) {
+      expect(fullWidthPunctuation(text)).toBe(text);
+    }
+  });
+
+  test("reads a Han character outside the Basic Multilingual Plane", () => {
+    expect(fullWidthPunctuation("𠀀,好")).toBe("𠀀，好");
+  });
+
+  test("leaves text that is already full-width unchanged", () => {
+    const text = "这是一份目录，按类别组织：它仍在生长。";
+    expect(fullWidthPunctuation(text)).toBe(text);
   });
 });
