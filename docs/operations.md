@@ -63,7 +63,7 @@ the value); the extension PAT is re-pasted in its options page.
 endpoint works.
 
 - **Current working setup**: `https://dashscope.aliyuncs.com/compatible-mode/v1`
-  with `model: glm-5.2`. This key has **GLM access only** — `qwen-*` and the
+  with `model: glm-5.3`. This key has **GLM access only** — `qwen-*` and the
   docs' prefixed `ZHIPU/GLM-*` ids return `model_access_denied`.
 - The summary call needs a model supporting JSON mode
   (`response_format: json_object`); translation does not.
@@ -180,7 +180,7 @@ endpoint works.
   ```sh
   curl -s https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions \
     -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
-    -d '{"model":"glm-5.2","messages":[{"role":"user","content":"hi"}]}'
+    -d '{"model":"glm-5.3","messages":[{"role":"user","content":"hi"}]}'
   ```
 
 ### PDFs
