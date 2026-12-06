@@ -17,6 +17,7 @@ import spectral600 from "@fontsource/spectral/files/spectral-latin-600-normal.wo
 import "../styles/global.css";
 import PaperDots from "../components/PaperDots.astro";
 import { categoryIndex } from "../lib/articles.ts";
+import { linkPath } from "../lib/nav.ts";
 import { PREF_SCRIPT_VARS } from "../lib/prefs.ts";
 import { STRINGS } from "../lib/strings.ts";
 
@@ -70,7 +71,8 @@ const metaDescription =
     : rawDescription;
 const canonical = new URL(canonicalPath ?? Astro.url.pathname, Astro.site);
 const ogImage = new URL(ogImagePath, Astro.site);
-const path = Astro.url.pathname;
+// Decoded, to compare with the links as they are written (see `linkPath`).
+const path = linkPath(Astro.url.pathname);
 const isReader = width === "reader";
 // Each is current on its own pages too — an article under 文章, as a site is
 // under 网站 and a collection under 合集.
