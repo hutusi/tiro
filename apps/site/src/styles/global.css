@@ -450,27 +450,6 @@ html[data-page="reader"][data-paired][data-reader-mode="both"] {
     opacity: 0.65;
   }
 
-  .paper-dot {
-    width: 26px;
-    height: 26px;
-    border-radius: 50%;
-    border: 2px solid var(--rule);
-    cursor: pointer;
-    padding: 0;
-  }
-  .paper-dot[data-value="white"] {
-    background: #ffffff;
-  }
-  .paper-dot[data-value="cream"] {
-    background: #f1eadb;
-  }
-  .paper-dot[data-value="dark"] {
-    background: #1e1b16;
-  }
-  .paper-dot[aria-checked="true"] {
-    border-color: var(--accent);
-  }
-
   .step-btn {
     width: 30px;
     height: 28px;

@@ -16,6 +16,7 @@ import sourceSerifLatin from "@fontsource-variable/source-serif-4/files/source-s
 import spectral600 from "@fontsource/spectral/files/spectral-latin-600-normal.woff2?url";
 import "../styles/global.css";
 import PaperDots from "../components/PaperDots.astro";
+import { categoryIndex } from "../lib/articles.ts";
 import { PREF_SCRIPT_VARS } from "../lib/prefs.ts";
 import { STRINGS } from "../lib/strings.ts";
 
@@ -23,12 +24,12 @@ interface Props {
   title?: string;
   description?: string;
   ogType?: "website" | "article";
-  /** `library` (`--w-library`) for lists, `narrow` (`--w-narrow`) for
-   * settings-like pages, `reader` for an article, which lays out its own
-   * columns and sets the content measure from the text it is showing. It also
-   * drops the header's `sticky`, so the article's toolbar is the only bar
-   * above the text (ADR 0021). */
-  width?: "library" | "narrow" | "reader";
+  /** The content column, from the design (ADR 0057): `list` (760px) for a
+   * list of articles, `grid` (1080px) for a gallery of cards, `tags` (960px)
+   * for the tag index, `narrow` (680px) for a page of prose. `reader` is an
+   * article, which drops the sidebar — its own toolbar is the only chrome
+   * above the text (ADR 0021) — and lays out its own columns. */
+  width?: "list" | "grid" | "tags" | "narrow" | "reader";
   /** Does this article have two panes to show? `--w-page` switches on it, and
    * that token lives at the root because it is page-level — so the marker is
    * stamped on `<html>` beside it. The in-page `.reader[data-paired]` stays
@@ -53,7 +54,7 @@ const {
   title,
   description,
   ogType = "website",
-  width = "library",
+  width = "list",
   paired = false,
   noindex = false,
   canonicalPath,
@@ -70,9 +71,9 @@ const metaDescription =
 const canonical = new URL(canonicalPath ?? Astro.url.pathname, Astro.site);
 const ogImage = new URL(ogImagePath, Astro.site);
 const path = Astro.url.pathname;
-// The two kinds of document first, then the collections that hold both. Each
-// is current on its own pages too — an article under 文章, as a site is under
-// 网站 and a collection under 合集.
+const isReader = width === "reader";
+// Each is current on its own pages too — an article under 文章, as a site is
+// under 网站 and a collection under 合集.
 const nav = [
   {
     href: "/",
@@ -93,22 +94,27 @@ const nav = [
     active: path.startsWith("/collections/"),
   },
   {
-    href: "/search/",
-    label: STRINGS.nav.search,
-    // The phone label: see the header's comment on what fits in one row.
-    short: STRINGS.nav.searchShort,
-    active: /^\/(search|tags)\//.test(path),
-  },
-  {
-    href: "/settings/",
-    label: STRINGS.nav.settings,
-    active: path.startsWith("/settings/"),
+    href: "/tags/",
+    label: STRINGS.nav.tags,
+    active: path.startsWith("/tags/"),
   },
 ];
-// `.measure` supplies the centring and the gutter; this adds the page's own
-// vertical rhythm, and for `narrow` a column narrower than the page it sits in.
-// The utility outranks the components layer, which is what makes that work.
-const isReader = width === "reader";
+// The categories, most used first — a handful, where tags run to a thousand.
+// Only the reader goes without: it has no sidebar to put them in.
+const categories = isReader
+  ? []
+  : (await categoryIndex())
+      .map((group) => ({
+        href: `/categories/${group.slug}/`,
+        label: group.label,
+        count: group.articles.length + group.sites.length,
+      }))
+      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+const footerLinks = [
+  { href: STRINGS.repoUrl, label: STRINGS.github, external: true },
+  { href: "/rss.xml", label: STRINGS.footer.rss, external: false },
+  { href: "/privacy/", label: STRINGS.footer.privacy, external: false },
+];
 // The Latin faces every page sets above the fold: the reading serif and the
 // wordmark. A font is otherwise found only once the stylesheet is parsed, and
 // the text swaps when it arrives. Both load on every page anyway, so a preload
@@ -138,10 +144,6 @@ const speculationRules = JSON.stringify({
   ],
 });
 const preloadFonts = [sourceSerifLatin, spectral600];
-const mainClass = [
-  "measure pt-12 pb-16",
-  width === "narrow" && "max-w-[var(--w-narrow)]",
-];
 ---
 
 <!doctype html>
@@ -323,159 +325,566 @@ const mainClass = [
     <script type="speculationrules" is:inline set:html={speculationRules} />
   </head>
   <body
-    class="flex min-h-screen flex-col bg-paper text-ink"
+    class="bg-paper text-ink"
     data-pagefind-ignore={noindex ? "all" : undefined}
   >
-    <!-- Not sticky on an article: the reader's own toolbar takes the top, so
-      one bar of chrome sits above the text instead of two (~97px, and 146px at
-      390px where the toolbar wraps). The nav comes back at the top of the page,
-      and 返回 keeps a way out from anywhere.
-
-      `z-20` moves with `sticky` rather than staying behind. This is a flex item
-      of `body`, and a flex item with a `z-index` other than `auto` builds a
-      stacking context even when it is `position: static` — a static header that
-      kept `z-20` would paint *over* the sticky toolbar on its way past, which
-      is the exact thing this is meant to stop. -->
-    <header
-      class:list={[
-        "border-b border-rule bg-paper",
-        !isReader && "sticky top-0 z-20",
-      ]}
-    >
-      <div class="flex h-14 items-center gap-3 px-[var(--gutter)] sm:gap-7">
-        <a href="/" class="inline-flex items-baseline gap-2 text-ink">
-          <span class="logo-bars" aria-hidden="true"><i></i><i></i></span>
-          <span class="font-brand text-[21px] font-semibold tracking-[-0.01em]"
-            >{STRINGS.siteTitle}</span
-          >
-        </a>
-        <nav
-          aria-label="主导航"
-          class="flex items-center gap-1 font-ui text-[13.5px]"
-        >
-          {
-            nav.map((item) => (
-              <a
-                href={item.href}
-                aria-current={item.active ? "page" : undefined}
-                class:list={[
-                  "whitespace-nowrap rounded-md px-1.5 py-1.5 transition-colors sm:px-3",
-                  item.active
-                    ? "bg-chip text-ink"
-                    : "text-ink-soft hover:bg-wash hover:text-ink",
-                ]}
-              >
-                {"short" in item ? (
-                  <Fragment>
-                    <span class="sm:hidden">{item.short}</span>
-                    <span class="hidden sm:inline">{item.label}</span>
-                  </Fragment>
-                ) : (
-                  item.label
-                )}
-              </a>
-            ))
-          }
-        </nav>
-        {
-          /* Hidden below 360px: the header is one non-wrapping flex row, and
-            the button is what overflows it first. 360 keeps it on every phone
-            still in use and costs it only on 320px-class screens.
-
-            Adding 合集, the fourth item then, is what made the phone-only
-            tightening above necessary — `gap-3` on this bar and `px-2` on the
-            links, against `gap-4`/`px-2.5` before. Measured at 13.5px UI sans: four
-            no-wrap items plus the brand want 382px with this button and 334px
-            without, so at 360 and 375 the row was over by 22px and 7px. The
-            tightening buys 24px, which clears both and 320 as well, and it
-            keeps the button at 360 rather than pushing its breakpoint to 390
-            and losing it on every 375px-class phone.
-
-            `whitespace-nowrap` on the links is not an optimization: without it
-            nothing overflows, because each label breaks *per character*
-            instead — 搜索与标签 over two lines, which is how this went wrong
-            the first time. An overflow is visible in a measurement; a
-            character-wrapped nav is only visible in a screenshot.
-
-            The paper switch inside is `sm`-gated anyway, so the whole group
-            goes — leaving an empty `ml-auto` box behind would still cost a
-            16px gap.
-
-            The fifth item (网站, ADR 0055) put the row over again: by 15px at
-            390, 45px at 360 with the button, 41px at 320 without it. Below
-            `sm` the links lose a pixel of padding a side and 搜索与标签 reads
-            搜索 — the page it opens says the rest — which buys about 50px and
-            clears all three, keeping the button where it was. */
-        }
-        <div
-          class="ml-auto hidden items-center gap-2 min-[360px]:flex sm:gap-4"
-        >
-          <a
-            href={STRINGS.repoUrl}
-            target="_blank"
-            rel="noopener"
-            aria-label={STRINGS.github.label}
-            title={STRINGS.github.label}
-            class="inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 font-ui text-[13.5px] text-ink-soft transition-colors hover:bg-wash hover:text-ink sm:px-2.5"
-          >
-            <svg
-              viewBox="0 0 16 16"
-              width="16"
-              height="16"
-              fill="currentColor"
-              aria-hidden="true"
-            >
-              <path
-                d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.42 7.42 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"
-              ></path>
-            </svg>
-            <span class="hidden sm:inline">{STRINGS.github.star}</span>
-          </a>
-          <PaperDots class="hidden sm:flex" />
-        </div>
-      </div>
-    </header>
     {
       isReader ? (
-        <main class="flex-1">
+        <main>
           <slot />
         </main>
       ) : (
-        <main class:list={["flex-1", ...mainClass]}>
-          <slot />
-        </main>
+        <div class="shell">
+          {/* The sidebar (ADR 0057): what the top header held, plus the
+            search box and the categories, down the left of every page but an
+            article's. Below 48rem it gives way to the bar and menu after it. */}
+          <aside class="sidebar">
+            <div class="sidebar-inner">
+              <a href="/" class="wordmark" aria-label={STRINGS.shell.home}>
+                <span class="logo-bars" aria-hidden="true">
+                  <i />
+                  <i />
+                </span>
+                <span class="wordmark-text">{STRINGS.siteTitle}</span>
+              </a>
+              <form role="search" action="/search/" method="get">
+                <label class="search-box">
+                  <svg
+                    width="15"
+                    height="15"
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                  >
+                    <circle
+                      cx="11"
+                      cy="11"
+                      r="6.5"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                    />
+                    <path
+                      d="M16 16 L20.5 20.5"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                    />
+                  </svg>
+                  <input
+                    type="search"
+                    name="q"
+                    aria-label={STRINGS.shell.searchLabel}
+                    placeholder={STRINGS.shell.searchPlaceholder}
+                  />
+                </label>
+              </form>
+              <nav aria-label={STRINGS.shell.navLabel} class="side-nav">
+                {nav.map((item) => (
+                  <a
+                    href={item.href}
+                    aria-current={item.active ? "page" : undefined}
+                  >
+                    {item.label}
+                  </a>
+                ))}
+              </nav>
+              {categories.length > 0 && (
+                <div class="side-cats">
+                  <p class="side-label">{STRINGS.shell.categories}</p>
+                  {categories.map((category) => (
+                    <a
+                      href={category.href}
+                      aria-current={
+                        path.startsWith(category.href) ? "page" : undefined
+                      }
+                    >
+                      {category.label}
+                    </a>
+                  ))}
+                </div>
+              )}
+              <div class="side-foot">
+                <PaperDots />
+                <nav aria-label={STRINGS.shell.footerLabel} class="foot-links">
+                  {footerLinks.map((link) => (
+                    <a
+                      href={link.href}
+                      {...(link.external
+                        ? { target: "_blank", rel: "noopener" }
+                        : {})}
+                    >
+                      {link.label}
+                    </a>
+                  ))}
+                </nav>
+                <p class="credit">
+                  <a href="https://hutusi.com">hutusi</a> 出品 ·{" "}
+                  <a href="https://ainaive.com">AI Naive</a> 系列项目
+                </p>
+              </div>
+            </div>
+          </aside>
+          {/* A phone's chrome: menu, wordmark, search. The menu is a popover,
+            so the browser opens and closes it — and dismisses it on Escape or a
+            tap outside — without any script of the site's. */}
+          <header class="topbar">
+            <button
+              type="button"
+              class="icon-button menu-toggle"
+              popovertarget="site-menu"
+              aria-label={STRINGS.shell.menu}
+            >
+              <svg
+                class="icon-open"
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <path
+                  d="M4 8 H20 M4 16 H20"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                />
+              </svg>
+              <svg
+                class="icon-close"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <path
+                  d="M6 6 L18 18 M18 6 L6 18"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                />
+              </svg>
+            </button>
+            <a
+              href="/"
+              class="wordmark wordmark--phone"
+              aria-label={STRINGS.shell.home}
+            >
+              <span class="logo-bars" aria-hidden="true">
+                <i />
+                <i />
+              </span>
+              <span class="wordmark-text">{STRINGS.siteTitle}</span>
+            </a>
+            <a
+              href="/search/"
+              class="icon-button"
+              aria-label={STRINGS.shell.search}
+            >
+              <svg
+                width="19"
+                height="19"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <circle
+                  cx="11"
+                  cy="11"
+                  r="6.5"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                />
+                <path
+                  d="M16 16 L20.5 20.5"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                />
+              </svg>
+            </a>
+          </header>
+          <div id="site-menu" popover class="menu">
+            <nav aria-label={STRINGS.shell.navLabel} class="menu-nav">
+              {nav.map((item) => (
+                <a
+                  href={item.href}
+                  aria-current={item.active ? "page" : undefined}
+                >
+                  <span class="menu-mark" aria-hidden="true" />
+                  {item.label}
+                </a>
+              ))}
+            </nav>
+            {categories.length > 0 && (
+              <div class="menu-cats">
+                <p class="side-label">{STRINGS.shell.categories}</p>
+                <div class="menu-chips">
+                  {categories.map((category) => (
+                    <a
+                      href={category.href}
+                      aria-current={
+                        path.startsWith(category.href) ? "page" : undefined
+                      }
+                    >
+                      {category.label}
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )}
+            <div class="menu-foot">
+              <PaperDots />
+              <nav aria-label={STRINGS.shell.footerLabel} class="foot-links">
+                {footerLinks.map((link) => (
+                  <a
+                    href={link.href}
+                    {...(link.external
+                      ? { target: "_blank", rel: "noopener" }
+                      : {})}
+                  >
+                    {link.label}
+                  </a>
+                ))}
+              </nav>
+            </div>
+          </div>
+          <main class:list={["page", `page--${width}`]}>
+            <div class="page-inner">
+              <slot />
+            </div>
+          </main>
+        </div>
       )
     }
-    <footer
-      class="mx-auto flex w-full max-w-[var(--w-library)] flex-wrap items-center justify-between gap-x-6 gap-y-2 px-[var(--gutter)] pb-8 font-ui text-xs text-ink-mute"
-    >
-      <p class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-        <span class="logo-bars logo-bars--mini" aria-hidden="true"
-          ><i></i><i></i></span
-        >
-        <span>{STRINGS.siteTitle} · {STRINGS.siteTagline}</span>
-        <span aria-hidden="true">·</span>
-        <span
-          ><a href="https://hutusi.com" class="hover:text-ink">hutusi</a> 出品</span
-        >
-        <span aria-hidden="true">·</span>
-        <span
-          ><a href="https://ainaive.com" class="hover:text-ink">AI Naive</a> 系列项目</span
-        >
-      </p>
-      <nav
-        aria-label="页脚导航"
-        class="flex items-center gap-4 whitespace-nowrap"
-      >
-        <a
-          href={STRINGS.repoUrl}
-          target="_blank"
-          rel="noopener"
-          class="hover:text-ink">GitHub</a
-        >
-        <a href="/privacy/" class="hover:text-ink">{STRINGS.footer.privacy}</a>
-        <a href="/rss.xml" class="hover:text-ink">{STRINGS.footer.rss}</a>
-      </nav>
-    </footer>
   </body>
 </html>
+
+<style>
+  /* The shell (ADR 0057). Values are the design's; the breakpoint is where
+     the sidebar's 232px would leave the content column too little room. */
+  .shell {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+  }
+  @media (min-width: 48rem) {
+    .shell {
+      flex-direction: row;
+      align-items: stretch;
+    }
+  }
+
+  .sidebar {
+    display: none;
+  }
+  @media (min-width: 48rem) {
+    .sidebar {
+      display: block;
+      flex: none;
+      width: 232px;
+      border-right: 1px solid var(--line);
+    }
+  }
+  /* The column holds still while the page scrolls, so the search box and the
+     paper switch at its foot are always in reach. It scrolls on its own only
+     when a short window cannot hold it. */
+  .sidebar-inner {
+    position: sticky;
+    top: 0;
+    box-sizing: border-box;
+    height: 100dvh;
+    overflow-y: auto;
+    padding: 36px 24px 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+    font-family: var(--font-ui);
+  }
+
+  .wordmark {
+    display: flex;
+    align-items: baseline;
+    gap: 9px;
+    padding: 0 8px;
+    color: var(--ink);
+    text-decoration: none;
+  }
+  .wordmark-text {
+    font-family: var(--font-brand);
+    font-size: 23px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  .wordmark .logo-bars > i {
+    height: 17px;
+  }
+
+  .search-box {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 40px;
+    padding: 0 12px;
+    border: 1px solid var(--line-2);
+    border-radius: 8px;
+    background: var(--raised);
+    color: var(--ink-3);
+  }
+  .search-box:focus-within {
+    border-color: var(--ink-3);
+  }
+  .search-box input {
+    width: 100%;
+    min-width: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    font: inherit;
+    font-size: 14px;
+    color: var(--ink);
+  }
+  .search-box input::placeholder {
+    color: var(--ink-3);
+  }
+
+  .side-nav,
+  .side-cats {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .side-nav a {
+    display: flex;
+    align-items: center;
+    min-height: 40px;
+    padding: 0 10px;
+    border-radius: 7px;
+    font-size: 14.5px;
+    color: var(--ink-2);
+    text-decoration: none;
+  }
+  .side-cats a {
+    display: flex;
+    align-items: center;
+    min-height: 34px;
+    padding: 0 10px;
+    border-radius: 7px;
+    font-size: 14px;
+    color: var(--ink-2);
+    text-decoration: none;
+  }
+  .side-nav a:hover,
+  .side-cats a:hover {
+    color: var(--ink);
+    background: var(--surf);
+  }
+  .side-nav a[aria-current="page"],
+  .side-cats a[aria-current="page"] {
+    background: var(--surf);
+    color: var(--ink);
+    font-weight: 500;
+  }
+  .side-label {
+    margin: 0 0 6px;
+    padding: 0 10px;
+    font-size: 11.5px;
+    letter-spacing: 0.08em;
+    color: var(--ink-3);
+  }
+
+  .side-foot {
+    margin-top: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 0 4px;
+  }
+  .foot-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    padding: 0 6px;
+    font-size: 13px;
+  }
+  .foot-links a,
+  .credit a {
+    color: var(--ink-3);
+    text-decoration: none;
+  }
+  .foot-links a:hover,
+  .credit a:hover {
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .credit {
+    margin: 0;
+    padding: 0 6px;
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--ink-3);
+  }
+
+  /* The phone bar. Sticky, so the menu and search are a thumb away on a long
+     list; gone at 48rem, where the sidebar takes over. */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 56px;
+    padding: 0 6px;
+    border-bottom: 1px solid var(--line);
+    background: var(--bg);
+    font-family: var(--font-ui);
+  }
+  @media (min-width: 48rem) {
+    .topbar {
+      display: none;
+    }
+  }
+  .icon-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .wordmark--phone .wordmark-text {
+    font-size: 20px;
+  }
+  .wordmark--phone .logo-bars > i {
+    height: 15px;
+  }
+  .menu-toggle .icon-close,
+  :global(html:has(#site-menu:popover-open)) .menu-toggle .icon-open {
+    display: none;
+  }
+  :global(html:has(#site-menu:popover-open)) .menu-toggle .icon-close {
+    display: block;
+  }
+  /* The page under an open menu stays put. */
+  :global(html:has(#site-menu:popover-open)) {
+    overflow: hidden;
+  }
+
+  /* Under the bar, over everything else. A popover's default box is a small
+     centred dialog; this one is the rest of the screen. */
+  .menu {
+    inset: 57px 0 0 0;
+    width: auto;
+    height: auto;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    box-sizing: border-box;
+    padding: 12px 24px 28px;
+    overflow-y: auto;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-ui);
+  }
+  .menu:popover-open {
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+  }
+  .menu-nav {
+    display: flex;
+    flex-direction: column;
+  }
+  .menu-nav a {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-height: 52px;
+    border-bottom: 1px solid var(--line);
+    font-family: var(--font-serif);
+    font-size: 22px;
+    font-weight: var(--wt-head);
+    color: var(--ink);
+    text-decoration: none;
+  }
+  .menu-mark {
+    width: 5px;
+    height: 18px;
+  }
+  .menu-nav a[aria-current="page"] .menu-mark {
+    background: var(--accent);
+  }
+  .menu-cats {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .menu-cats .side-label {
+    margin: 0;
+    padding: 0;
+    font-size: 12px;
+  }
+  .menu-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .menu-chips a {
+    display: flex;
+    align-items: center;
+    min-height: 36px;
+    padding: 0 14px;
+    border-radius: 999px;
+    background: var(--surf);
+    font-size: 14px;
+    color: var(--ink-2);
+    text-decoration: none;
+  }
+  .menu-chips a[aria-current="page"] {
+    color: var(--ink);
+    font-weight: 500;
+  }
+  .menu-foot {
+    margin-top: auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .menu-foot .foot-links {
+    padding: 0;
+  }
+
+  /* The content column. */
+  .page {
+    flex: 1;
+    min-width: 0;
+    box-sizing: border-box;
+    padding: 28px 20px 56px;
+  }
+  @media (min-width: 48rem) {
+    .page {
+      padding: 64px clamp(20px, 6vw, 96px) 96px;
+    }
+  }
+  .page-inner {
+    max-width: var(--w-content, 760px);
+    margin-inline: auto;
+  }
+  .page--grid {
+    --w-content: 1080px;
+  }
+  .page--tags {
+    --w-content: 960px;
+  }
+  .page--narrow {
+    --w-content: 680px;
+  }
+</style>

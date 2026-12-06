@@ -4,25 +4,39 @@ export const STRINGS = {
   siteTagline: "个人稍后读知识库",
   siteDescription:
     "个人稍后读知识库：剪藏网页为 Markdown，自动摘要、打标签并翻译成中文，双语对照阅读。",
-  /** The public repo — the header Star button and the footer both link here. */
+  /** The public repo, linked from the sidebar's foot. */
   repoUrl: "https://github.com/hutusi/tiro",
+  /** The sidebar's links, in the design's order: the two kinds of document,
+   * then the collections that hold both, then the tags across all of them.
+   * Search is the box above them, and the reading preferences live in the
+   * reader's own panel (ADR 0057). */
   nav: {
     /** The link to `/`, named for what it lists: the home page is the article
      * library, and beside a gallery of sites 首页 no longer said so. */
     articles: "文章",
     sites: "网站",
     collections: "合集",
-    search: "搜索与标签",
-    /** `search` on a phone, where the header has room for five short items
-     * and not for this one's full name. */
-    searchShort: "搜索",
-    settings: "设置",
+    tags: "标签",
   },
-  /** The header's outbound Star link. Kept out of `nav`, which is iterated to
-   * build the internal-page nav and carries active-page state. "Star" stays in
-   * English because that is the word Chinese developers use; the sentence is
-   * for `aria-label` and the hover title. */
-  github: { star: "Star", label: "在 GitHub 上给 Tiro 点个 Star" },
+  /** The chrome around every page but an article's. */
+  shell: {
+    home: "Tiro 首页",
+    navLabel: "主导航",
+    searchLabel: "搜索标题、正文与标签",
+    searchPlaceholder: "搜索",
+    search: "搜索",
+    menu: "菜单",
+    categories: "分类",
+    footerLabel: "站点链接",
+    credit: "hutusi 出品 · AI Naive 系列项目",
+  },
+  /** The paper switch, in the sidebar, the phone menu and the reader panel. */
+  paper: {
+    label: "纸色",
+    options: { white: "白", cream: "米", dark: "深" },
+  },
+  /** The public repo, linked from the sidebar's foot. */
+  github: "GitHub",
   article: {
     original: "原文",
     translation: "中文",
@@ -158,7 +172,7 @@ export const STRINGS = {
     },
     note: "偏好只保存在这台浏览器的 localStorage 里，不会上传。",
   },
-  footer: { privacy: "隐私政策", rss: "RSS" },
+  footer: { privacy: "隐私", rss: "RSS" },
 } as const;
 
 /**
