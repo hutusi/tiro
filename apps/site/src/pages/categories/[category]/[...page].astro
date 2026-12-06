@@ -5,7 +5,7 @@ import type { Article } from "../../../lib/articles.ts";
 import { categoryIndex } from "../../../lib/articles.ts";
 import { pagedPaths, termPageUrl } from "../../../lib/pager.ts";
 import type { Site } from "../../../lib/sites.ts";
-import { articleCountLabel, pageTitle, STRINGS } from "../../../lib/strings.ts";
+import { memberCountLabel, pageTitle, STRINGS } from "../../../lib/strings.ts";
 
 type Item = { article: Article } | { site: Site };
 
@@ -21,7 +21,8 @@ export async function getStaticPaths() {
       props: {
         slug: group.slug,
         label: group.label,
-        total: items.length,
+        articleCount: group.articles.length,
+        siteCount: group.sites.length,
         current: path.current,
         last: path.last,
         items: path.items,
@@ -30,7 +31,8 @@ export async function getStaticPaths() {
   });
 }
 
-const { slug, label, total, current, last, items } = Astro.props;
+const { slug, label, articleCount, siteCount, current, last, items } =
+  Astro.props;
 const base = `/categories/${slug}/`;
 const articles = items.flatMap((item) =>
   "article" in item ? [item.article] : [],
@@ -45,7 +47,7 @@ const title = `${STRINGS.categories.title} · ${label}`;
     sites={sites}
     heading={label}
     ruled
-    count={articleCountLabel(total)}
+    count={memberCountLabel(articleCount, siteCount)}
     subtitle={STRINGS.categories.title}
     pager={{ current, last, href: (page) => termPageUrl(base, page) }}
   />
