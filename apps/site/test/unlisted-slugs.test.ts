@@ -24,7 +24,7 @@ describe("isSitemapEligible", () => {
   });
 
   test("keeps pages that are not articles", () => {
-    for (const page of ["/", "/page/2/", "/search/", "/settings/"]) {
+    for (const page of ["/", "/page/2/", "/search/", "/tags/"]) {
       expect(isSitemapEligible(`${SITE}${page}`)).toBe(true);
     }
   });
@@ -53,7 +53,7 @@ describe("isSitemapEligible, short links", () => {
 
   test("keeps a page that merely starts with an s", () => {
     expect(isSitemapEligible(`${SITE}/search/`)).toBe(true);
-    expect(isSitemapEligible(`${SITE}/settings/`)).toBe(true);
+    expect(isSitemapEligible(`${SITE}/sites/`)).toBe(true);
   });
 
   test("keeps a deeper path under /s/", () => {

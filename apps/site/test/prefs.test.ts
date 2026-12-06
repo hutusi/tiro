@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import {
   clampFontSize,
-  FONT_SIZE,
+  DEFAULT_FONT_SIZE,
+  FONT_SIZES,
   isLayoutWidth,
   isPaper,
 } from "../src/lib/prefs.ts";
@@ -36,24 +37,24 @@ describe("isLayoutWidth", () => {
 });
 
 describe("clampFontSize", () => {
-  test("parses a stored string", () => {
-    expect(clampFontSize("19")).toBe(19);
-    expect(clampFontSize(21)).toBe(21);
+  test("keeps each of the five steps, stored as text or not", () => {
+    for (const size of FONT_SIZES) {
+      expect(clampFontSize(String(size))).toBe(size);
+      expect(clampFontSize(size)).toBe(size);
+    }
   });
 
   test("falls back to the default for garbage", () => {
-    expect(clampFontSize("abc")).toBe(FONT_SIZE.default);
-    expect(clampFontSize(null)).toBe(FONT_SIZE.default);
-    expect(clampFontSize("")).toBe(FONT_SIZE.default);
+    expect(clampFontSize("abc")).toBe(DEFAULT_FONT_SIZE);
+    expect(clampFontSize(null)).toBe(DEFAULT_FONT_SIZE);
+    expect(clampFontSize("")).toBe(DEFAULT_FONT_SIZE);
   });
 
-  test("pulls out-of-range values back to the bounds", () => {
-    expect(clampFontSize("9")).toBe(FONT_SIZE.min);
-    expect(clampFontSize("40")).toBe(FONT_SIZE.max);
-  });
-
-  test("rounds fractional sizes", () => {
-    expect(clampFontSize("18.7")).toBe(19);
-    expect(clampFontSize("18.2")).toBe(18);
+  test("snaps anything else to the nearest step", () => {
+    // The old dial's default and its ends.
+    expect(clampFontSize("19")).toBe(18.5);
+    expect(clampFontSize("15")).toBe(16);
+    expect(clampFontSize("32")).toBe(22);
+    expect(clampFontSize("19.4")).toBe(20);
   });
 });

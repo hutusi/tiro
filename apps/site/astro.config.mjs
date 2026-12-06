@@ -17,6 +17,7 @@ export default defineConfig({
     "/tags/": "/search/",
     "/categories/": "/",
     "/favorites/": "/collections/favorites/",
+    "/settings/": "/",
   },
   // An unlisted article is still built and still reachable; the sitemap is
   // where it would otherwise be handed to every crawler. The reader also sends

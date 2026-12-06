@@ -159,35 +159,19 @@ export const STRINGS = {
     home: "返回首页",
     search: "搜索文章",
   },
-  settings: {
-    title: "设置",
-    reading: "阅读",
-    interface: "界面",
-    layout: { label: "默认阅读布局", help: "打开有译文的文章时的排版" },
-    libraryView: { label: "首页视图", help: "文章列表的默认排列" },
-    width: {
-      label: "版面宽度",
-      help: "影响首页与左右对照；单栏正文的宽度固定不变",
-      options: { compact: "紧凑", standard: "标准", wide: "宽" },
-    },
-    paper: {
-      label: "纸色",
-      help: "深色跟随系统，直到你在这里选定",
-      options: { cream: "米色", white: "白色", dark: "深色" },
-    },
-    fontSize: {
-      label: "正文字号",
-      current: "当前",
-      smaller: "缩小字号",
-      larger: "放大字号",
-      /** Shown in the reader's own type, so the size is visible while it is
-       * being chosen. Both scripts, because the reader renders both. */
-      sample: {
-        en: "A clipped article reads here, at the size you choose.",
-        zh: "剪藏的文章在这里以你选择的字号呈现。",
-      },
-    },
-    note: "偏好只保存在这台浏览器的 localStorage 里，不会上传。",
+  /** The reader's Aa panel (ADR 0057). */
+  readerSettings: {
+    open: "阅读设置",
+    title: "阅读设置",
+    close: "关闭阅读设置",
+    font: "字体",
+    fonts: { serif: "衬线", sans: "无衬线" },
+    size: "字号",
+    smaller: "缩小字号",
+    larger: "放大字号",
+    width: "栏宽",
+    widths: { compact: "紧凑", standard: "标准", wide: "宽" },
+    note: "之后打开的每篇文章都沿用这些设置。偏好只保存在这台浏览器里。",
   },
   footer: { privacy: "隐私", rss: "RSS" },
 } as const;

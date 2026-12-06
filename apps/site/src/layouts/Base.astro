@@ -204,7 +204,7 @@ const preloadFonts = [sourceSerifLatin, spectral600];
     <slot name="head" />
     <script define:vars={{ P: PREF_SCRIPT_VARS }}>
       // Runs before first paint: puts every stored preference — paper, reader
-      // text size, library view, layout width and reader mode — on <html>, then
+      // text size and face, column width and reader mode — on <html>, then
       // exposes `tiroPrefs` for the controls that change them. Inline on purpose
       // — a bundled module is deferred and would flash the default paper. Keys
       // and ranges come from src/lib/prefs.ts through `P`; the clamp below
@@ -233,11 +233,12 @@ const preloadFonts = [sourceSerifLatin, spectral600];
       };
       const clamp = (value) => {
         const n = Number.parseFloat(value);
-        if (!Number.isFinite(n)) return P.FONT_SIZE.default;
-        return Math.min(
-          P.FONT_SIZE.max,
-          Math.max(P.FONT_SIZE.min, Math.round(n)),
-        );
+        if (!Number.isFinite(n)) return P.DEFAULT_FONT_SIZE;
+        let best = P.FONT_SIZES[0];
+        for (const size of P.FONT_SIZES) {
+          if (Math.abs(size - n) < Math.abs(best - n)) best = size;
+        }
+        return best;
       };
       const changed = (key, value) =>
         document.dispatchEvent(
@@ -267,9 +268,11 @@ const preloadFonts = [sourceSerifLatin, spectral600];
       let fontSize = clamp(read(P.PREF_KEYS.fontSize));
       root.style.setProperty("--reader-size", `${fontSize}px`);
 
-      let libraryView = read(P.PREF_KEYS.libraryView);
-      if (!P.LIBRARY_VIEWS.includes(libraryView)) libraryView = "list";
-      root.dataset.libraryView = libraryView;
+      let readerFont = read(P.PREF_KEYS.readerFont);
+      if (!P.READER_FONTS.includes(readerFont)) readerFont = "serif";
+      root.dataset.readerFont = readerFont;
+
+      remove(P.PREF_KEYS.legacyLibraryView);
 
       let layoutWidth = read(P.PREF_KEYS.layoutWidth);
       if (!P.LAYOUT_WIDTHS.includes(layoutWidth)) layoutWidth = "standard";
@@ -288,7 +291,7 @@ const preloadFonts = [sourceSerifLatin, spectral600];
           changed("paper", value);
         },
         fontSize: () => fontSize,
-        fontSizeRange: () => P.FONT_SIZE,
+        fontSizes: () => P.FONT_SIZES,
         setFontSize(value) {
           fontSize = clamp(value);
           root.style.setProperty("--reader-size", `${fontSize}px`);
@@ -303,12 +306,12 @@ const preloadFonts = [sourceSerifLatin, spectral600];
           write(P.PREF_KEYS.layoutWidth, value);
           changed("layoutWidth", value);
         },
-        libraryView: () => root.dataset.libraryView,
-        setLibraryView(value) {
-          if (!P.LIBRARY_VIEWS.includes(value)) return;
-          root.dataset.libraryView = value;
-          write(P.PREF_KEYS.libraryView, value);
-          changed("libraryView", value);
+        readerFont: () => root.dataset.readerFont,
+        setReaderFont(value) {
+          if (!P.READER_FONTS.includes(value)) return;
+          root.dataset.readerFont = value;
+          write(P.PREF_KEYS.readerFont, value);
+          changed("readerFont", value);
         },
         readerMode: () => root.dataset.readerMode,
         setReaderMode(value) {

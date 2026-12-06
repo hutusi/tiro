@@ -1,6 +1,6 @@
 ---
 import "katex/dist/katex.min.css";
-import FontSteps from "../../components/FontSteps.astro";
+import ReaderSettings from "../../components/ReaderSettings.astro";
 import Base from "../../layouts/Base.astro";
 import { articleMeta } from "../../lib/article-meta.ts";
 import {
@@ -206,7 +206,7 @@ const tagLinks = await Promise.all(
           )
         }
         <div class="tool-end">
-          <FontSteps />
+          <ReaderSettings />
           <div
             class="share"
             data-share-url={shareUrl}
@@ -892,6 +892,14 @@ const tagLinks = await Promise.all(
     line-height: 1.95;
     font-weight: var(--wt-body);
     text-align: justify;
+  }
+  /* 无衬线, from the panel: the body in the system's sans, at its own regular
+     weight. The titles stay in the reading serif. */
+  :global(html[data-reader-font="sans"])
+    .reader
+    :is(.pane-original, .pane-translation, .reader-single .prose) {
+    font-family: var(--font-ui);
+    font-weight: 400;
   }
 
   /* Per-block prose roots suppress prose's own heading margins — every block is
