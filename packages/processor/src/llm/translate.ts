@@ -21,6 +21,7 @@ import {
   reuseTranslation,
 } from "./checkpoint-key.ts";
 import { type ChatFn, isModerationRefusal } from "./client.ts";
+import { fullWidthProse } from "./punctuation.ts";
 
 export interface TranslateOptions {
   chat: ChatFn;
@@ -148,7 +149,9 @@ export async function translateBlocks(
     // a checkpoint written before that repair existed — or one `tiro-process
     // repair` could not read — still holds `_强调_`, and reusing it verbatim
     // would put the defect back into zh.md for every block that resumed.
-    translated[item.index] = normalizeCjkEmphasis(cached.translation);
+    translated[item.index] = fullWidthProse(
+      normalizeCjkEmphasis(cached.translation),
+    );
     // An entry from before ADR 0054 moves to its new key, so the next move
     // of an address finds it too.
     if (cached.exact && cache !== undefined) {
@@ -182,7 +185,11 @@ export async function translateBlocks(
     // Repaired here rather than at the join so the checkpoint holds the fixed
     // text too — a resumed or `--force` run rebuilds zh.md from it, and would
     // otherwise put the defect back after the article had been repaired.
-    const cleaned = normalizeCjkEmphasis(restored?.trim() || item.block.text);
+    // Half-width punctuation in the Chinese is repaired the same way and for
+    // the same reason (`fullWidthProse`).
+    const cleaned = fullWidthProse(
+      normalizeCjkEmphasis(restored?.trim() || item.block.text),
+    );
     translated[item.index] = cleaned;
     if (cache !== undefined) recordTranslation(cache, item.block.text, cleaned);
   };

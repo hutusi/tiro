@@ -719,3 +719,33 @@ describe("CJK emphasis", () => {
     expect(readFileSync(cache, "utf8")).toBe("{ not json");
   });
 });
+
+describe("half-width punctuation in the translation", () => {
+  test("is repaired in zh.md and its checkpoint, never in index.md", async () => {
+    // The original's punctuation is the author's. Only the translation, and
+    // the checkpoint a later run rebuilds it from, are the model's.
+    const vault = freshVault();
+    const index = join(vault, "articles", EN, "index.md");
+    const zh = join(vault, "articles", EN, "zh.md");
+    const cache = join(vault, "articles", EN, TRANSLATION_CACHE_FILE);
+    const indexBefore = `${readFileSync(index, "utf8")}\nThe 道, as written.\n`;
+    writeFileSync(index, indexBefore);
+    writeFileSync(zh, `${readFileSync(zh, "utf8")}\n道,如其所写。\n`);
+    writeFileSync(
+      cache,
+      `${JSON.stringify({ version: 1, target: "zh", model: "m", blocks: { abc123: "道,如其所写。" } }, null, 2)}\n`,
+    );
+
+    const report = await repairVault(vault, { slug: EN });
+    expect(report.refused).toEqual([]);
+    expect(report.repaired).toEqual([
+      { slug: EN, files: ["zh.md", TRANSLATION_CACHE_FILE] },
+    ]);
+    expect(readFileSync(index, "utf8")).toBe(indexBefore);
+    expect(readFileSync(zh, "utf8")).toContain("道，如其所写。");
+    const written = JSON.parse(readFileSync(cache, "utf8")) as {
+      blocks: Record<string, string>;
+    };
+    expect(written.blocks.abc123).toBe("道，如其所写。");
+  });
+});

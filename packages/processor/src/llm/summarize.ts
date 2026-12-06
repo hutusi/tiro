@@ -2,6 +2,7 @@ import { plainText, splitBlocks } from "@tiro/shared";
 import { z } from "zod";
 import { respell, writableTags } from "../tag-policy.ts";
 import type { ChatFn, ChatMessage } from "./client.ts";
+import { fullWidthPunctuation } from "./punctuation.ts";
 import { tagPromptLines } from "./tags.ts";
 import {
   acceptableSourceSummary,
@@ -137,40 +138,6 @@ const CORNER_TO_CURLY: Readonly<Record<string, string>> = {
  */
 export function simplifiedQuotes(text: string): string {
   return text.replace(/[「」『』]/g, (mark) => CORNER_TO_CURLY[mark] ?? mark);
-}
-
-const HALF_TO_FULL: Readonly<Record<string, string>> = {
-  ",": "，",
-  ":": "：",
-  ";": "；",
-  "!": "！",
-  "?": "？",
-};
-
-/** A half-width mark that ends a Chinese word or a closing mark after one. */
-const AFTER_CHINESE = /(?<=[\p{Script=Han}”’）》」』])([,:;!?]) */gu;
-/** A half-width comma, colon or semicolon that a Chinese word follows. Not `!`
- * or `?`: those end names a Chinese sentence may carry on from (`Yahoo!的`). */
-const BEFORE_CHINESE = /([,:;]) *(?=\p{Script=Han})/gu;
-
-/**
- * Chinese text with the half-width punctuation it slipped into written
- * full-width.
- *
- * glm-5.3 sometimes writes a whole summary with `,` and `:` and no `，`.
- * That was 3 of its first 14 summaries in the vault, all or nothing in each,
- * against about 3 of 640 under glm-5.2. A deterministic pass beats more prompt
- * wording for the same reason `simplifiedQuotes` exists: the prompt already
- * asks for Chinese, and the model still slips.
- *
- * Only marks that touch Chinese change, so the English a Chinese summary
- * quotes keeps its own punctuation: `RSS, Atom 和 RDF`, `3:2`, `10:30` and
- * `1,000` are left alone. A space after a changed mark goes too, because
- * full-width punctuation carries its own spacing.
- */
-export function fullWidthPunctuation(text: string): string {
-  const toFull = (_: string, mark: string) => HALF_TO_FULL[mark] ?? mark;
-  return text.replace(AFTER_CHINESE, toFull).replace(BEFORE_CHINESE, toFull);
 }
 
 /** The Chinese a summary writes, in the punctuation Chinese text uses. */

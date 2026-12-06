@@ -11,6 +11,7 @@ import {
   verbatimRanges,
 } from "@tiro/shared";
 import { TRANSLATION_CACHE_FILE } from "./llm/cache.ts";
+import { fullWidthProse } from "./llm/punctuation.ts";
 
 /**
  * Repair markdown that the clipper wrote before its Turndown defects were
@@ -30,6 +31,10 @@ import { TRANSLATION_CACHE_FILE } from "./llm/cache.ts";
  * almost always `zh.md` alone that changes. That is still safe for the same
  * reason — swapping a delimiter cannot invent text — and the alignment gate
  * below is what checks it rather than the symmetry.
+ *
+ * `fullWidthProse` is the other unmirrored pass, and the one that runs on
+ * `zh.md` alone: half-width punctuation a model wrote into Chinese. An
+ * original's punctuation is its author's, so `index.md` is never touched.
  */
 
 /**
@@ -649,7 +654,10 @@ export async function repairVault(
     // out of agreement.
     const context: RepairContext = { articleUrl: articleUrlOf(indexText) };
     const newIndex = repairFile(indexText, context);
-    const newZh = zhText === null ? null : repairFile(zhText, context);
+    // Punctuation is repaired in the translation only: the original's is the
+    // author's, and zh.md carries no frontmatter to step around.
+    const newZh =
+      zhText === null ? null : fullWidthProse(repairFile(zhText, context));
     const cacheAbs = `${articlesDir}/${slug}/${TRANSLATION_CACHE_FILE}`;
     const newCache = await repairedCheckpoint(cacheAbs);
 
@@ -747,7 +755,7 @@ async function repairedCheckpoint(
   let changed = false;
   const repaired: Record<string, string> = {};
   for (const [key, value] of entries) {
-    const next = normalizeCjkEmphasis(value as string);
+    const next = fullWidthProse(normalizeCjkEmphasis(value as string));
     if (next !== value) changed = true;
     repaired[key] = next;
   }

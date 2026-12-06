@@ -765,7 +765,8 @@ describe("token substitution", () => {
       blocks: splitBlocks(text),
       singleDollarMath: true,
     });
-    expect(zh).toContain("译:");
+    // The fake answers "译:"; the translation pass writes that colon full-width.
+    expect(zh).toContain("译：");
     for (const formula of formulas) expect(zh).toContain(formula);
   });
 
@@ -1004,5 +1005,58 @@ describe("emphasis the model mirrors from the source", () => {
       blocks: Record<string, string>;
     };
     expect(Object.values(stored.blocks)).toEqual(["细节*真的*很重要。"]);
+  });
+});
+
+describe("half-width punctuation in the translation", () => {
+  test("is written full-width in zh.md and in the checkpoint", async () => {
+    const path = cachePath();
+    const cache = await loadTranslationCache(path, header);
+    const zh = await translateBlocks({
+      chat: async (request) => {
+        const user =
+          request.messages.find((m) => m.role === "user")?.content ?? "";
+        const markers = [...user.matchAll(/<<<TIRO_BLOCK_(\d+)>>>/g)];
+        const answer = "审视这些感受,而是埋头苦干: 见 `a,b`。";
+        if (markers.length === 0) return answer;
+        return markers
+          .map((m) => `<<<TIRO_BLOCK_${m[1]}>>>\n${answer}`)
+          .join("\n");
+      },
+      model: "m",
+      targetLang: "zh",
+      blocks: splitBlocks("Look at these feelings, see `a,b`.\n"),
+      cache,
+    });
+
+    // The code span is the source's and keeps its comma.
+    expect(zh).toBe("审视这些感受，而是埋头苦干：见 `a,b`。\n");
+    await cache.flush();
+    const stored = (await Bun.file(path).json()) as {
+      blocks: Record<string, string>;
+    };
+    expect(Object.values(stored.blocks)).toEqual([
+      "审视这些感受，而是埋头苦干：见 `a,b`。",
+    ]);
+  });
+
+  test("is repaired on the way out of an older checkpoint too", async () => {
+    const path = cachePath();
+    const seeded = await loadTranslationCache(path, header);
+    seeded.set("Look at these feelings.", "审视这些感受,而是埋头苦干。");
+    await seeded.flush();
+
+    const cache = await loadTranslationCache(path, header);
+    const zh = await translateBlocks({
+      chat: () => {
+        throw new Error("a cached block must not be re-sent");
+      },
+      model: "m",
+      targetLang: "zh",
+      blocks: splitBlocks("Look at these feelings.\n"),
+      cache,
+    });
+
+    expect(zh).toBe("审视这些感受，而是埋头苦干。\n");
   });
 });

@@ -306,7 +306,17 @@ the shape this rewrites; asking the parser for text nodes instead puts the
 destination out of reach, so it has to see the real source. Almost always it is
 `zh.md` alone that changes: the same `_` renders correctly in English.
 
-This is the one repair that also rewrites `.tiro-zh-cache.json`. The checkpoint
+It also repairs half-width punctuation in the translation: a model writing
+`审视这些感受,而是` instead of `，`, which both glm models do now and then
+(137 of the vault's 46,448 Chinese blocks in December 2026). A `,` `:` `;` `!`
+or `?` that touches Chinese is written full-width, in text nodes only, so a
+footnote's `[^1]:`, an image's `!`, code and link destinations are out of
+reach. This one runs on `zh.md` and never on `index.md`: an original's
+punctuation is the author's. The processor applies the same pass to every
+translation it writes, so `repair` is only needed for the ones already in the
+vault.
+
+These two are the repairs that also rewrite `.tiro-zh-cache.json`. The checkpoint
 holds the same Chinese text keyed by the English block it came from, and a later
 `--force` run or re-clip rebuilds `zh.md` out of it, so repairing the file and
 not the checkpoint would hand the defect back — long after the repair looked

@@ -14,6 +14,16 @@ numbers carry on unbroken.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Translations keep Chinese punctuation too.** Now and then the model
+  writes a translated paragraph with `,` and `:` instead of `，` and `：`:
+  137 of the vault's 46,448 Chinese paragraphs, under both glm models. The
+  processor now writes them full-width, as it already does for summaries, in
+  the prose only, so code, links, footnote markers and formulas are untouched.
+  `tiro-process repair` fixes the translations already in the vault, and
+  never touches the original text.
+
 ## [0.19.2] - 2026-12-06
 
 ### Fixed
