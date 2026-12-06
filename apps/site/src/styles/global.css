@@ -338,18 +338,16 @@ html[data-page="reader"][data-paired][data-reader-mode="both"] {
    * box*, but Spectral's ascent (~0.80em) far exceeds its cap height (~0.71em)
    * and "Tiro" has no descenders, so the visible letters sit well below that
    * box's middle — every pixel by which the bars overshoot the caps ended up
-   * hanging below the baseline (2.75px in the header, 1px in the footer). The
-   * bars are meant to stand *on* the baseline and overshoot upward, like
-   * ascenders. Both call sites set `items-baseline` on the parent; this must
-   * stay `baseline` or it overrides them, which is how the bug survived the
-   * first fix.
+   * hanging below the baseline. The bars are meant to stand *on* the baseline
+   * and overshoot upward, like ascenders. The wordmark sets
+   * `align-items: baseline` on its parent; this must stay `baseline` or it
+   * overrides that, which is how the bug survived the first fix.
    *
-   * Heights are set against the cap height, not copied from the mockup. The
-   * design's small logo cell runs bars at 1.20x the cap and its large cell at
-   * 1.08x; centring used to hide the difference by splitting the excess above
-   * and below, and once the bars sat on the baseline the small cell's ratio
-   * read top-heavy. These follow the large cell: 16px on a 15.0px cap here,
-   * 10px on 8.83px in the mini. Re-derive them if the wordmark's size changes.
+   * The sizes here are a default. The sidebar's and the phone bar's wordmarks
+   * (Base.astro) set the design's heights, 17px beside 23px type and 15px
+   * beside 20px — about 1.05x the cap height. Re-derive them if the wordmark's
+   * size changes. The toolbar's and the dividers' small bars are centred, not
+   * on a baseline: they stand beside no text.
    */
   .logo-bars {
     display: inline-flex;
@@ -366,52 +364,6 @@ html[data-page="reader"][data-paired][data-reader-mode="both"] {
   .logo-bars > i + i {
     background: var(--logo-accent);
   }
-  .logo-bars--mini {
-    gap: 2px;
-  }
-  .logo-bars--mini > i {
-    width: 3px;
-    height: 10px;
-    background: var(--ink-mute);
-  }
-  .logo-bars--mini > i + i {
-    background: var(--logo-accent);
-  }
-
-  .segmented {
-    display: inline-flex;
-    font-family: var(--font-ui);
-    border: 1px solid var(--rule);
-    border-radius: 6px;
-    overflow: hidden;
-    font-size: 12px;
-    line-height: 1.4;
-  }
-  .segmented > button {
-    padding: 4px 10px;
-    color: var(--ink);
-    background: transparent;
-    border: 0;
-    cursor: pointer;
-    white-space: nowrap;
-  }
-  .segmented > button + button {
-    border-left: 1px solid var(--rule);
-  }
-  .segmented > button:hover {
-    background: var(--wash);
-  }
-  .segmented > button[aria-pressed="true"] {
-    background: var(--accent-fill);
-    color: #fff;
-  }
-  .segmented--md {
-    font-size: 13px;
-  }
-  .segmented--md > button {
-    padding: 5px 12px;
-  }
-
   .pill {
     display: inline-block;
     padding: 1px 7px;
