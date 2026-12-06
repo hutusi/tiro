@@ -195,16 +195,28 @@ html[data-page="reader"][data-paired][data-reader-mode="both"] {
 }
 
 @theme {
-  /* Spectral is the Latin face; CJK glyphs fall through to system serifs —
-     no CJK webfont payload (ADR 0014). */
+  /* The design's type (ADR 0057). Source Serif 4 sets Latin and Noto Serif SC
+     sets Chinese, both self-hosted variable faces, so a paper can set its own
+     weights (the dark paper runs heavier). Noto Serif SC is sliced by
+     unicode-range into a hundred files and a page fetches only the slices its
+     characters fall in. The system serifs stay behind it for the moment
+     before a slice arrives. */
   --font-serif:
-    "Spectral", "Noto Serif SC", "Songti SC", "Noto Serif CJK SC",
-    "Source Han Serif SC", "SimSun", serif;
-  /* Chinese-only lines (translated title, status pill): CJK face first so
-     Latin punctuation inside them matches the surrounding glyphs. */
+    "Source Serif 4 Variable", "Noto Serif SC Variable", "Songti SC",
+    "Noto Serif CJK SC", "Source Han Serif SC", "SimSun", serif;
+  /* Chinese-only lines (translated title, Chinese summary): CJK face first so
+     the punctuation inside them is the CJK face's own. Its Latin glyphs are
+     Source Serif's, so a Latin word inside still matches. */
   --font-zh:
-    "Noto Serif SC", "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC",
-    "SimSun", "Spectral", serif;
+    "Noto Serif SC Variable", "Songti SC", "Noto Serif CJK SC",
+    "Source Han Serif SC", "SimSun", "Source Serif 4 Variable", serif;
+  /* The owner's own words — a saved site's note, a collection's 策展人笔记 —
+     in a hand that is not the article's: LXGW WenKai Screen, regular only. */
+  --font-note:
+    "Source Serif 4 Variable", "LXGW WenKai Screen", "Kaiti SC", "STKaiti",
+    "KaiTi", serif;
+  /* The wordmark, and nothing else. */
+  --font-brand: "Spectral", "Noto Serif SC Variable", Georgia, serif;
   /* Also what Preflight hands to code/pre/kbd via --default-mono-font-family. */
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   /*
@@ -469,7 +481,7 @@ html[data-page="reader"][data-paired][data-reader-mode="both"] {
   letter-spacing: 0.01em;
 }
 
-/* Spectral tops out at 600 — typography's 800/700 headings would be faux-bold. */
+/* Typography's 800/700 headings are too heavy for a reading serif. */
 .prose :where(h1, h2) {
   font-weight: 600;
 }

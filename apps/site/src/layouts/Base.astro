@@ -1,16 +1,18 @@
 ---
-import "@fontsource/spectral/latin-300.css";
-import "@fontsource/spectral/latin-400.css";
-import "@fontsource/spectral/latin-400-italic.css";
-import "@fontsource/spectral/latin-500.css";
+// The design's type (ADR 0057): Source Serif 4 sets Latin, Noto Serif SC
+// Chinese, LXGW WenKai Screen the owner's own words, and Spectral only the
+// wordmark. The CJK faces are sliced by unicode-range, so a page downloads
+// only the slices holding the characters it shows.
+import "@fontsource-variable/source-serif-4/opsz.css";
+import "@fontsource-variable/source-serif-4/opsz-italic.css";
+import "@fontsource-variable/noto-serif-sc/wght.css";
+import "lxgw-wenkai-screen-webfont/lxgwwenkaigbscreen.css";
 import "@fontsource/spectral/latin-600.css";
 import "@fontsource/jetbrains-mono/latin-400.css";
 import "@fontsource/jetbrains-mono/latin-500.css";
 // The same files the stylesheets above reference: Vite names an asset by its
 // content, so each `?url` resolves to the one copy in `_astro/`.
-import spectral300 from "@fontsource/spectral/files/spectral-latin-300-normal.woff2?url";
-import spectral400 from "@fontsource/spectral/files/spectral-latin-400-normal.woff2?url";
-import spectral500 from "@fontsource/spectral/files/spectral-latin-500-normal.woff2?url";
+import sourceSerifLatin from "@fontsource-variable/source-serif-4/files/source-serif-4-latin-opsz-normal.woff2?url";
 import spectral600 from "@fontsource/spectral/files/spectral-latin-600-normal.woff2?url";
 import "../styles/global.css";
 import PaperDots from "../components/PaperDots.astro";
@@ -107,13 +109,14 @@ const nav = [
 // vertical rhythm, and for `narrow` a column narrower than the page it sits in.
 // The utility outranks the components layer, which is what makes that work.
 const isReader = width === "reader";
-// The serif faces every page sets above the fold, measured in the browser:
-// 400, 500 and 600 on every page, and 300 for an article's prose. A font is
-// otherwise found only once the stylesheet is parsed, and the text swaps
-// when it arrives. These all load on their pages anyway, so a preload adds
-// no bytes; it starts them sooner, and Cloudflare Pages sends preloads as
-// 103 Early Hints, before the HTML. Mono is left out: it sets small meta
-// text, where a late swap barely shows.
+// The Latin faces every page sets above the fold: the reading serif and the
+// wordmark. A font is otherwise found only once the stylesheet is parsed, and
+// the text swaps when it arrives. Both load on every page anyway, so a preload
+// adds no bytes; it starts them sooner, and Cloudflare Pages sends preloads as
+// 103 Early Hints, before the HTML. The CJK slices are left out — which of a
+// hundred a page needs is known only once its text is laid out — and so is
+// mono, which sets small text where a late swap barely shows.
+//
 // Fetch a page of this site when a reader shows intent to open it: hovering
 // a link for a moment, or pressing it. Then the click lands on a page already
 // in the cache. Only fetched, never rendered ahead, so no page script runs
@@ -134,9 +137,7 @@ const speculationRules = JSON.stringify({
     },
   ],
 });
-const preloadFonts = isReader
-  ? [spectral300, spectral400, spectral500, spectral600]
-  : [spectral400, spectral500, spectral600];
+const preloadFonts = [sourceSerifLatin, spectral600];
 const mainClass = [
   "measure pt-12 pb-16",
   width === "narrow" && "max-w-[var(--w-narrow)]",
@@ -343,7 +344,7 @@ const mainClass = [
       <div class="flex h-14 items-center gap-3 px-[var(--gutter)] sm:gap-7">
         <a href="/" class="inline-flex items-baseline gap-2 text-ink">
           <span class="logo-bars" aria-hidden="true"><i></i><i></i></span>
-          <span class="text-[21px] font-semibold tracking-[-0.01em]"
+          <span class="font-brand text-[21px] font-semibold tracking-[-0.01em]"
             >{STRINGS.siteTitle}</span
           >
         </a>
