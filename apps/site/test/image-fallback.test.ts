@@ -109,6 +109,25 @@ describe("installImageFallback", () => {
     expect(link?.hasAttribute("data-image-failed")).toBe(true);
   });
 
+  /**
+   * A destination with no host: `URL.hostname` is empty, and the link was
+   * left with nothing to click. Codex review, e874dd4.
+   */
+  test("a picture that was a whole mailto or tel link leaves its address", () => {
+    const { document, fail } = page(
+      '<a id="m" href="mailto:editor@example.test"><img class="m" src="https://cdn.example.com/mail.png" alt=""></a>' +
+        '<a id="t" href="tel:+15550100"><img class="t" src="https://cdn.example.com/tel.png" alt=""></a>',
+    );
+    fail(".m");
+    fail(".t");
+    expect(document.querySelector("#m .img-fallback")?.textContent).toBe(
+      "editor@example.test",
+    );
+    expect(document.querySelector("#t .img-fallback")?.textContent).toBe(
+      "+15550100",
+    );
+  });
+
   test("a picture beside a link's own text goes without a label", () => {
     const { document, fail } = page(
       '<a href="https://example.com/"><img class="t" src="https://cdn.example.com/i.png" alt="">Example</a>',
