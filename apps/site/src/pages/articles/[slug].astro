@@ -385,7 +385,14 @@ const tagLinks = await Promise.all(
     {
       view.kind === "paired" && (
         <div id="reader" class="measure">
-          <div class="reader-row columns" aria-hidden="true">
+          {/* Chrome, not the article: kept out of the search index, where the
+            labels would precede every paired article's text and match a
+            search for them. */}
+          <div
+            class="reader-row columns"
+            aria-hidden="true"
+            data-pagefind-ignore
+          >
             <p>{t.originalColumn}</p>
             <p>{t.translationColumn}</p>
           </div>
