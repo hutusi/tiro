@@ -14,6 +14,18 @@ numbers carry on unbroken.
 
 ## [Unreleased]
 
+### Changed
+
+- **The site, redesigned** (ADR 0057). A sidebar replaces the top bar —
+  search box, 文章 · 网站 · 合集 · 标签 and the categories — with a bar and
+  menu on a phone. The library is grouped by day, each article with a small
+  picture; the reader gains an Aa panel (face, size, column width, paper), a
+  reading-progress line and links to the next and previous article; tags
+  have their own page again, and search finds tags as well as articles. Type
+  is now Source Serif 4 and Noto Serif SC, with LXGW WenKai for the owner's
+  own notes, and white is the default paper. The settings page and the
+  library's cards view are gone; their preferences moved into the reader.
+
 ## [0.19.3] - 2026-12-06
 
 ### Fixed

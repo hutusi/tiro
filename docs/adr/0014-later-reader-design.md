@@ -4,10 +4,12 @@ Status: accepted (2026-09); the reader's *sticky toolbar under a sticky header*
 is superseded by ADR 0021 (2026-09), which makes the site header scroll away on
 an article so one bar of chrome sits above the text instead of two; the
 categories row on `/search/` and the `/categories/` → `/search/` redirect are
-superseded by ADR 0031 (2026-09). Everything
-else here stands: the palette,
-the type pairing, the reader's grid rows, the two reading measures and which of
-them is on the Settings dial.
+superseded by ADR 0031 (2026-09). **ADR 0057 (2026-12) supersedes most of
+the rest**: the header, nav, type pairing, palette values, default paper,
+settings page, cards view, and which measure is on the dial. What still
+stands is the reading idea itself — original and translation side by side in
+aligned grid rows, preferences applied before first paint — and the static
+site's refusals listed under "What the static site leaves out".
 
 Visual and information-architecture decision for `apps/site`; the content
 contract (ADR 0002), the reader's block alignment (ADR 0003) and the render
