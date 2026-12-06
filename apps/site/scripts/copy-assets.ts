@@ -17,6 +17,10 @@
  * Copies are cached by the original's content hash in `.tiro/derivatives/`,
  * which the deploy workflow keeps between runs, so a deploy encodes only the
  * images it has not seen.
+ *
+ * Each document's lead image also gets a small square thumbnail (ADR 0057),
+ * which list rows draw at 48px: `<file>.thumb.webp`, under the same rules —
+ * cached, never fatal, the original served when it fails.
  */
 import { createHash } from "node:crypto";
 import {
@@ -37,6 +41,10 @@ import {
   DERIVED_WIDTH,
   type DerivedSize,
   derivedName,
+  THUMB_SIZE,
+  thumbKey,
+  thumbName,
+  vaultAssetKey,
 } from "../src/lib/asset-manifest.ts";
 import { imageSize } from "../src/lib/image-size.ts";
 import { vaultDir } from "../src/lib/vault.ts";
@@ -54,6 +62,10 @@ const QUALITY = 80;
  * Which images get a copy at all is not cached (see `isAnimation`).
  */
 export const CACHE_VERSION = `w${DERIVED_WIDTH}-q${QUALITY}-s${MIN_SAVING * 100}`;
+const THUMB_QUALITY = 75;
+/** The thumbnails' own cache, inside this version's directory and named by
+ * everything `encodeThumb` decides, the way `CACHE_VERSION` names the copies'. */
+export const THUMB_CACHE = `thumbs-s${THUMB_SIZE}-q${THUMB_QUALITY}`;
 const RASTER = /\.(?:png|jpe?g|webp)$/i;
 const CONCURRENCY = 4;
 
@@ -78,6 +90,9 @@ export interface CopyAssetsOptions {
   derive: boolean;
   cacheDir: string;
   manifestPath: string;
+  /** Public paths of the lead images to make list thumbnails of, as
+   * `leadImage` returns them. Only read when `derive` is set. */
+  thumbs?: readonly string[];
   /** Replaced only by tests. */
   loadSharp?: () => Promise<Sharp>;
 }
@@ -89,6 +104,8 @@ export interface CopyAssetsResult {
   encoded: number;
   /** Copies served, encoded now or taken from the cache. */
   derived: number;
+  /** Thumbnails served, encoded now or taken from the cache. */
+  thumbs: number;
 }
 
 /** An original's key in the cache. */
@@ -102,6 +119,21 @@ function readIndex(path: string): CacheIndex {
   } catch {
     return {};
   }
+}
+
+/** Run jobs a few at a time: sharp already spreads one image over several
+ * threads. */
+async function runPooled(work: (() => Promise<void>)[]): Promise<void> {
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: CONCURRENCY }, async () => {
+      while (next < work.length) {
+        const job = work[next];
+        next += 1;
+        await job?.();
+      }
+    }),
+  );
 }
 
 /** Is this image worth a copy at all? Decided from its byte count, or for a
@@ -166,6 +198,24 @@ async function encode(
   return { data, size: { width: info.width, height: info.height } };
 }
 
+/** The list thumbnail: a square cut from the picture where libvips finds the
+ * most going on, so a face or an object survives the crop rather than
+ * whatever happens to sit in the middle. Everything this decides is named in
+ * `THUMB_CACHE`. */
+async function encodeThumb(
+  sharp: Sharp,
+  bytes: Uint8Array,
+): Promise<Uint8Array> {
+  return sharp(bytes)
+    .rotate()
+    .resize(THUMB_SIZE, THUMB_SIZE, {
+      fit: "cover",
+      position: sharp.strategy.attention,
+    })
+    .webp({ quality: THUMB_QUALITY })
+    .toBuffer();
+}
+
 export async function copyAssets(
   options: CopyAssetsOptions,
 ): Promise<CopyAssetsResult> {
@@ -177,11 +227,14 @@ export async function copyAssets(
     skipped: 0,
     encoded: 0,
     derived: 0,
+    thumbs: 0,
   };
   // Paths, not bytes: a vault's large images together run to hundreds of MB.
   // `slug` is the asset's directory below `outRoot`: an article's slug, or
   // `sites/<slug>` — also its key in the manifest.
   const candidates: { slug: string; file: string; source: string }[] = [];
+  // Every copied asset's source, by manifest key, for the thumbnails.
+  const sources = new Map<string, string>();
 
   const roots: { dir: string; prefix: string }[] = [
     { dir: articlesDir, prefix: "" },
@@ -206,6 +259,7 @@ export async function copyAssets(
       const targetDir = join(outRoot, slug);
       mkdirSync(targetDir, { recursive: true });
       copyFileSync(source, join(targetDir, file));
+      sources.set(`${slug}/${file}`, source);
       result.copied += 1;
       if (derive && wantsCopy(file, source, bytes)) {
         candidates.push({ slug, file, source });
@@ -220,8 +274,14 @@ export async function copyAssets(
   const indexPath = join(versionDir, "index.json");
   const previous = readIndex(indexPath);
   const index: CacheIndex = {};
+  // The lead images that have a copied original to cut a thumbnail from.
+  const thumbJobs = (options.thumbs ?? []).flatMap((src) => {
+    const key = vaultAssetKey(src);
+    const source = key === null ? undefined : sources.get(key);
+    return key === null || source === undefined ? [] : [{ key, source }];
+  });
   let sharp: Sharp | null = null;
-  if (candidates.length > 0) {
+  if (candidates.length > 0 || thumbJobs.length > 0) {
     try {
       sharp = await (
         options.loadSharp ?? (async () => (await import("sharp")).default)
@@ -275,15 +335,45 @@ export async function copyAssets(
       manifest[`${slug}/${file}`] = size;
       result.derived += 1;
     });
-    // A few at a time: sharp already spreads one image over several threads.
-    let next = 0;
-    await Promise.all(
-      Array.from({ length: CONCURRENCY }, async () => {
-        while (next < work.length) {
-          const job = work[next];
-          next += 1;
-          await job?.();
+    await runPooled(work);
+  }
+
+  const thumbDir = join(versionDir, THUMB_CACHE);
+  const thumbIndex: Record<string, true> = {};
+  if (sharp !== null && thumbJobs.length > 0) {
+    const encoder = sharp;
+    mkdirSync(thumbDir, { recursive: true });
+    await runPooled(
+      thumbJobs.map(({ key, source }) => async () => {
+        const bytes = readFileSync(source);
+        try {
+          // A still crop of an animation would misstate it; the row serves
+          // the original, which plays, at 48px.
+          if (await isAnimation(encoder, bytes)) return;
+        } catch {
+          return;
         }
+        const hash = cacheKey(bytes);
+        const cachedFile = join(thumbDir, `${hash}.webp`);
+        if (!existsSync(cachedFile)) {
+          try {
+            writeFileSync(cachedFile, await encodeThumb(encoder, bytes));
+            result.encoded += 1;
+          } catch (error) {
+            console.warn(
+              `could not make a thumbnail of ${key}; serving the original: ${(error as Error).message}`,
+            );
+            return;
+          }
+        }
+        thumbIndex[hash] = true;
+        const slash = key.lastIndexOf("/");
+        copyFileSync(
+          cachedFile,
+          join(outRoot, key.slice(0, slash), thumbName(key.slice(slash + 1))),
+        );
+        manifest[thumbKey(key)] = { width: THUMB_SIZE, height: THUMB_SIZE };
+        result.thumbs += 1;
       }),
     );
   }
@@ -291,13 +381,22 @@ export async function copyAssets(
   // Keep only the copies this vault still uses, and only this version's. Not
   // after sharp failed to load: that run judged nothing, and the cache is
   // still good for the next one.
-  if (sharp !== null || candidates.length === 0) {
+  if (sharp !== null || (candidates.length === 0 && thumbJobs.length === 0)) {
     if (existsSync(versionDir)) {
       writeFileSync(indexPath, JSON.stringify(index));
       for (const entry of readdirSync(versionDir)) {
         const hash = entry.replace(/\.webp$/, "");
         if (entry.endsWith(".webp") && index[hash] == null) {
           rmSync(join(versionDir, entry));
+        } else if (entry.startsWith("thumbs-") && entry !== THUMB_CACHE) {
+          rmSync(join(versionDir, entry), { recursive: true, force: true });
+        }
+      }
+      if (existsSync(thumbDir)) {
+        for (const entry of readdirSync(thumbDir)) {
+          if (!thumbIndex[entry.replace(/\.webp$/, "")]) {
+            rmSync(join(thumbDir, entry));
+          }
         }
       }
     }
@@ -318,6 +417,23 @@ export async function copyAssets(
 if (import.meta.main) {
   const siteRoot = resolve(import.meta.dirname, "..");
   const derive = process.argv.includes("--derivatives");
+  // The lead images list rows show, chosen by the rule the pages use. Loaded
+  // here rather than at the top so the tests, which import `copyAssets`,
+  // never read a vault.
+  const thumbs: string[] = [];
+  if (derive) {
+    const { getAllArticles } = await import("../src/lib/articles.ts");
+    const { leadImage, siteLeadImage } = await import("../src/lib/covers.ts");
+    const { getAllSites } = await import("../src/lib/sites.ts");
+    for (const article of await getAllArticles()) {
+      const src = leadImage(article);
+      if (src !== null) thumbs.push(src);
+    }
+    for (const site of getAllSites()) {
+      const src = siteLeadImage(site);
+      if (src !== null) thumbs.push(src);
+    }
+  }
   const result = await copyAssets({
     articlesDir: `${vaultDir()}/articles`,
     sitesDir: `${vaultDir()}/sites`,
@@ -325,12 +441,13 @@ if (import.meta.main) {
     derive,
     cacheDir: join(siteRoot, ".tiro/derivatives"),
     manifestPath: join(siteRoot, ".tiro/assets.json"),
+    thumbs,
   });
   const parts = [`${result.copied} copied`];
   if (result.skipped > 0) parts.push(`${result.skipped} skipped`);
   if (derive) {
     parts.push(
-      `${result.derived} served resized (${result.encoded} encoded this run)`,
+      `${result.derived} served resized and ${result.thumbs} thumbnails (${result.encoded} encoded this run)`,
     );
   }
   console.log(`vault assets: ${parts.join(", ")}`);
