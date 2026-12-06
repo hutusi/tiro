@@ -571,6 +571,17 @@ html[data-page="reader"][data-paired][data-reader-mode="both"] {
   text-align: center;
 }
 
+/* A hotlinked picture that failed to load, shown as its alt text
+ * (image-fallback.ts). Block and centred like the picture it replaces, and
+ * muted so it does not read as the article's own text. */
+.prose :where(.img-fallback) {
+  display: block;
+  color: var(--ink-mute);
+  font-size: 0.875em;
+  font-style: italic;
+  text-align: center;
+}
+
 /* A picture that opens a video (rehypeVideoLinks, after sanitize: ADR 0040).
  * The link shrinks to its picture so the badge centres on the picture rather
  * than on the column, and stays a block so the picture's own margins collapse

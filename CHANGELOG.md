@@ -24,6 +24,13 @@ numbers carry on unbroken.
   summary and the Chinese title, as it already does for quotation marks.
   English inside a summary keeps its own punctuation: `RSS, Atom 和 RDF`,
   `3:2` and `Yahoo!` are left alone.
+- **A picture that no longer loads shows its description, not a broken
+  icon.** A picture the processor could not save stays a link to the
+  original site, and some of those sites have since moved or deleted them:
+  34 pictures in 15 articles, mostly in old Atlantic archive pages. The
+  article page now shows a failed one's alt text, small and muted, or nothing
+  when it has none, where Chrome showed a broken-image icon. Pictures saved in
+  the vault are unaffected.
 
 ## [0.19.1] - 2026-11-27
 

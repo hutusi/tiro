@@ -633,6 +633,11 @@ helpers, and the `tiro.yml` config schema. Key invariants:
   original URL; an image failure never fails the article. Stage-wide caps
   (`images.max_count`, `total_max_bytes`, `stage_timeout_ms`) stop an
   image-heavy page from running the job past its `timeout-minutes`.
+  A hotlink can still die later. On the article page, a hotlinked picture that
+  fails to load is shown as its alt text, or dropped when it has none, instead
+  of the browser's broken-image icon (`image-fallback.ts`). In December 2026
+  that was 34 pictures in 15 articles. Check a hotlink in a browser, not with
+  curl: several hosts refuse curl but serve readers.
 - **Contents API 1MB GET limit**: above 1MB the Contents API returns a file's
   sha but not its content, and a re-clip needs both — the sha to overwrite, the
   old file for its `unlisted` flag and, on a PDF stub, its body (ADR 0026).

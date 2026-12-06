@@ -15,6 +15,7 @@ import {
   collectionsOf,
   tiroPagePayload,
 } from "../../lib/collections.ts";
+import { installImageFallback } from "../../lib/image-fallback.ts";
 import { shortPathForSlug } from "../../lib/short-links.ts";
 import { sourceLabel } from "../../lib/source-label.ts";
 import { buildReaderView, skipsLiftedH1 } from "../../lib/reader.ts";
@@ -130,6 +131,12 @@ const tagLinks = await Promise.all(
     type="application/json"
     is:inline
     set:html={tiroPage}
+  />
+  <!-- In the head, so it listens before the first picture is parsed. -->
+  <script
+    slot="head"
+    is:inline
+    set:html={`(${String(installImageFallback)})(document);`}
   />
   <article
     data-pagefind-body={unlisted ? undefined : true}
