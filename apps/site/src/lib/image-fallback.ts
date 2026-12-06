@@ -28,9 +28,10 @@
  *   rewritten to point at it (ADR 0024). With nothing to show, the
  *   replacement is an empty span that is still a target.
  * - **A link it was the whole of** stays clickable: with no alt, the label is
- *   the link's host, or the address of a `mailto:` or `tel:` link, which has
- *   none. The link is marked `data-image-failed`, so a video
- *   link's play badge, drawn over the picture, is not drawn over the text.
+ *   the link's host, or the address of a `mailto:` or `xmpp:` link, the two
+ *   schemes without a host that sanitize keeps. The link is marked
+ *   `data-image-failed`, so a video link's play badge, drawn over the
+ *   picture, is not drawn over the text.
  */
 export function installImageFallback(doc: Document): void {
   // Capture: an image's error event does not bubble.
@@ -57,7 +58,7 @@ export function installImageFallback(doc: Document): void {
         (link.textContent ?? "").trim() === "";
       let label = (img.getAttribute("alt") ?? "").trim();
       if (label === "" && wholeOfLink) {
-        // The host, or for a destination with none (`mailto:`, `tel:`) the
+        // The host, or for a `mailto:` or `xmpp:` link, which has none, the
         // address itself: either way something visible to click.
         const href = link.getAttribute("href") ?? "";
         try {

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import { installImageFallback } from "../src/lib/image-fallback.ts";
+import { renderBlockHtml } from "../src/lib/render.ts";
 
 /**
  * A page with the fallback installed the way the article page installs it:
@@ -111,21 +112,34 @@ describe("installImageFallback", () => {
 
   /**
    * A destination with no host: `URL.hostname` is empty, and the link was
-   * left with nothing to click. Codex review, e874dd4.
+   * left with nothing to click (Codex review, e874dd4). Rendered from Markdown
+   * by the article renderer, so the test sees what a reader gets: sanitize
+   * keeps `mailto:` and `xmpp:` and strips `tel:`, which then has no link
+   * left to keep.
    */
-  test("a picture that was a whole mailto or tel link leaves its address", () => {
-    const { document, fail } = page(
-      '<a id="m" href="mailto:editor@example.test"><img class="m" src="https://cdn.example.com/mail.png" alt=""></a>' +
-        '<a id="t" href="tel:+15550100"><img class="t" src="https://cdn.example.com/tel.png" alt=""></a>',
+  test("a picture that was a whole mailto or xmpp link leaves its address", () => {
+    const { window, document } = page(
+      renderBlockHtml(
+        "[![](https://cdn.example.com/m.png)](mailto:editor@example.test?subject=Hi) " +
+          "[![](https://cdn.example.com/x.png)](xmpp:editor@example.test) " +
+          "[![](https://cdn.example.com/t.png)](tel:+15550100)",
+        "x",
+      ),
     );
-    fail(".m");
-    fail(".t");
-    expect(document.querySelector("#m .img-fallback")?.textContent).toBe(
+    for (const img of Array.from(document.querySelectorAll("img"))) {
+      img.dispatchEvent(new window.Event("error"));
+    }
+    const links = Array.from(document.querySelectorAll("a"));
+    expect(links.map((a) => a.getAttribute("href"))).toEqual([
+      "mailto:editor@example.test?subject=Hi",
+      "xmpp:editor@example.test",
+      null,
+    ]);
+    expect(links.map((a) => a.textContent)).toEqual([
       "editor@example.test",
-    );
-    expect(document.querySelector("#t .img-fallback")?.textContent).toBe(
-      "+15550100",
-    );
+      "editor@example.test",
+      "",
+    ]);
   });
 
   test("a picture beside a link's own text goes without a label", () => {
