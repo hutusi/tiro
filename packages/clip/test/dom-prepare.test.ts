@@ -9,6 +9,7 @@ import {
   dropAppendedAsides,
   figureHosts,
   foldFiguresIn,
+  keepMediaBoxesThroughCleanup,
   MATH_ATTR,
   PULL_QUOTE_ATTR,
   placeAnchorsIn,
@@ -1119,13 +1120,15 @@ describe("media wrappers Readability would delete", () => {
   test("leaves a wrapper carrying a sentence alone", () => {
     // Text is content, and the class name Readability objected to may well be
     // about the text rather than the picture.
-    const { html } = prepare(
+    // The wrapper stays; only its `media` verdict goes (declassifyMediaBoxes).
+    const { doc } = prepare(
       '<figure><div class="media-note"><img src="x.png" alt="d">' +
         "<p>A sentence the page means.</p></div>" +
         "<figcaption>Cap.</figcaption></figure>",
     );
-    expect(html).toContain('class="media-note"');
-    expect(html).toContain("A sentence the page means.");
+    const wrapper = doc.querySelector("figure > div");
+    expect(wrapper?.querySelector("img")).not.toBeNull();
+    expect(wrapper?.textContent).toContain("A sentence the page means.");
   });
 
   test("leaves a media wrapper with no figure in reach alone", () => {
@@ -1152,21 +1155,22 @@ describe("media wrappers Readability would delete", () => {
   test("leaves a wrapper whose link carries overlay text alone", () => {
     // Same reading pictureOf takes: text beside the image is content, and
     // unwrapping would strand it.
-    const { html } = prepare(
+    const { doc } = prepare(
       '<figure><div class="media-content">' +
         '<a href="full.png"><img src="x.png" alt="d"><span>Zoom</span></a>' +
         "</div><figcaption>Cap.</figcaption></figure>",
     );
-    expect(html).toContain('class="media-content"');
-    expect(html).toContain("Zoom");
+    expect(doc.querySelector("figure > div > a")?.textContent).toBe("Zoom");
   });
 
   test("leaves a wrapper holding no image alone", () => {
-    const { html } = prepare(
+    const { doc } = prepare(
       '<figure><div class="media-empty"><span>No picture here.</span></div>' +
         "<figcaption>Cap.</figcaption></figure>",
     );
-    expect(html).toContain('class="media-empty"');
+    expect(doc.querySelector("figure > div > span")?.textContent).toBe(
+      "No picture here.",
+    );
   });
 
   test("unwraps a nested chain without disturbing the figure", () => {
@@ -1192,12 +1196,14 @@ describe("media wrappers Readability would delete", () => {
       'style="display: none"',
       'style="visibility: hidden"',
     ]) {
-      const { html } = prepare(
+      const markup =
         `<figure><div class="media-content" ${attr}>` +
-          '<img src="hidden.png" alt="d"></div>' +
-          "<figcaption>Cap.</figcaption></figure>",
-      );
-      expect(html).toContain('class="media-content"');
+        '<img src="hidden.png" alt="d"></div>' +
+        "<figcaption>Cap.</figcaption></figure>";
+      // Still wrapped, so the attribute that hides it is still there to read —
+      // and read: the `media` token going takes nothing it hid with it.
+      expect(prepare(markup).doc.querySelector("figure > div")).not.toBeNull();
+      expect(clip(markup)).not.toContain("hidden.png");
     }
   });
 
@@ -1319,6 +1325,303 @@ describe("media wrappers Readability would delete", () => {
     const once = prepare(gallery);
     prepareForClipping(once.doc);
     expect(once.doc.body.innerHTML).toBe(once.html);
+  });
+});
+
+describe("a box Readability would delete for saying media", () => {
+  const filler = `<p>${"Body sentence with enough words to score. ".repeat(20)}</p>`;
+
+  /** Prepare, then extract with the repair hooked in, as `clipPage` does. */
+  function clip(markup: string): string {
+    const window = new Window();
+    window.document.body.innerHTML = `<article>${filler}${markup}${filler}</article>`;
+    const doc = window.document as unknown as Document;
+    prepareForClipping(doc);
+    const reader = new Readability(doc as never);
+    keepMediaBoxesThroughCleanup(reader);
+    return reader.parse()?.content ?? "";
+  }
+
+  /** Anthropic's launch pages: a customer quote, set in a layout column. */
+  const column =
+    '<div class="PA4F1q_media-column"><img src="logo.svg" alt="GitHub logo">' +
+    "<blockquote><p>Developers want agents that can take on real work.</p>" +
+    "</blockquote><p>Chief Product Officer</p></div>";
+
+  test("keeps a column whose class names its layout, words and all", () => {
+    // `_cleanConditionally` docks 25 for `media` against a content score of a
+    // literal 0, and deletes the box before it reads a word of it.
+    const html = clip(column);
+    expect(html).toContain("Developers want agents");
+    expect(html).toContain("Chief Product Officer");
+    expect(html).toContain("logo.svg");
+  });
+
+  test("leaves Readability's choice of article alone", () => {
+    // The weight that deletes a box also scores it as a candidate. Rewriting
+    // classes before Readability ran turned this sidebar's `media-body` from
+    // 0 into +25: it outscored the article and became the choice, the article
+    // only coming along as its sibling. Main leaves the sidebar out.
+    const article = [1, 2, 3, 4, 5]
+      .map((n) => `<p>Article paragraph ${n}. ${"word ".repeat(60)}</p>`)
+      .join("");
+    const side = `<p>Sidebar words ${"box ".repeat(30)}</p>`;
+    const window = new Window({ url: "https://example.com/post" });
+    window.document.write(
+      "<!doctype html><html><head><title>Post</title></head><body>" +
+        `<article>${article}</article>` +
+        `<aside><div class="media-body">${side}${side}</div></aside>` +
+        "</body></html>",
+    );
+    const { markdown } = clipPage(
+      window.document as unknown as Document,
+      "https://example.com/post",
+    );
+    expect(markdown).toContain("Article paragraph 1.");
+    expect(markdown).toContain("Article paragraph 5.");
+    expect(markdown).not.toContain("Sidebar words");
+  });
+
+  test.each([
+    [
+      '<p class="media-caption">See also <span class="print:hidden">the ' +
+        "interactive guide</span> today.</p>",
+      "the interactive guide",
+    ],
+    [
+      '<div class="media-body"><p class="print:hidden">Interactive ' +
+        "instructions</p><p>Second line</p></div>",
+      "Interactive instructions",
+    ],
+  ])(
+    "leaves a box Readability keeps exactly as it was: %s",
+    (markup, words) => {
+      // A <p> is never deleted for its class, and `media-body` weighs nothing —
+      // `body` makes up for `media`. Nothing to rescue, so nothing to change.
+      expect(clip(markup)).toContain(words);
+    },
+  );
+
+  test("leaves a lazy image's class saying lazy", () => {
+    // `_fixLazyImages` copies `data-src` over `src` only for a class saying
+    // `lazy`; an earlier draft dropped the token and clipped the placeholder.
+    const html = clip(
+      '<p>Look: <img class="media-lazy" src="/placeholder.gif" ' +
+        'data-src="/target.jpg" alt="pic"> there.</p>',
+    );
+    expect(html).toContain("target.jpg");
+    expect(html).not.toContain("placeholder.gif");
+  });
+
+  test("leaves a fallback image visible", () => {
+    // `_isProbablyVisible` keeps an `aria-hidden` image whose class says
+    // `fallback-image` — Wikimedia's formulas.
+    expect(
+      clip(
+        '<p>Formula <img aria-hidden="true" class="media-fallback-image" ' +
+          'src="/fb.png" alt="x"> here.</p>',
+      ),
+    ).toContain("fb.png");
+  });
+
+  test("leaves a box saying content a candidate", () => {
+    // `okMaybeItsACandidate` saves `header media-content` from the `header`
+    // match because the class says `content`, which also makes up for
+    // `media`. A bare `header` would be deleted.
+    const html = clip(
+      '<div class="header media-content"><p>Section one words.</p>' +
+        "<p>Section two words.</p></div>",
+    );
+    expect(html).toContain("Section one words.");
+  });
+
+  test.each([
+    "media-sidebar",
+    "social-media",
+    "related-media",
+    "media-promo",
+    "media-share",
+    "media-widget",
+    "social media-column",
+  ])('leaves furniture classed "%s" out', (name) => {
+    // With `media` gone the name still says furniture, so it keeps every
+    // verdict it had. `social media-column` is the sharp one: its `column`
+    // let it past `unlikelyCandidates`, and the docking was all that was left.
+    const html = clip(
+      `<div class="${name}"><p>Furniture sentence, kept out.</p>` +
+        "<p>And a second, so Readability keeps the box.</p></div>",
+    );
+    expect(html).not.toContain("Furniture sentence");
+  });
+
+  test.each([
+    "social-links",
+    // `content` cancels `promo` in Readability's weight, so the weight alone
+    // would call this panel harmless once `media` was gone.
+    "promo-content",
+  ])('leaves a box whose id says "%s" out', (id) => {
+    expect(
+      clip(
+        `<div id="${id}" class="media-column"><p>Follow us.</p>` +
+          "<p>Sign up for the newsletter today.</p></div>",
+      ),
+    ).not.toContain("Follow us");
+  });
+
+  /** The whole clip, through the shipped entry point. */
+  function clipBody(body: string): string {
+    const window = new Window({ url: "https://example.com/post" });
+    window.document.write(
+      `<!doctype html><html><head><title>Post</title></head><body>${body}</body></html>`,
+    );
+    return clipPage(
+      window.document as unknown as Document,
+      "https://example.com/post",
+    ).markdown;
+  }
+
+  test("leaves Readability's retry for a story it first passed over", () => {
+    // `community` makes the story an unlikely candidate on the first attempt,
+    // which finds only the teaser; main deletes that for its `media`, comes up
+    // short, and retries with looser rules into the story. Rescuing the teaser
+    // first carried it over the 500-character line and stopped the retry.
+    const story = [1, 2, 3, 4, 5, 6, 7, 8]
+      .map(
+        (n) =>
+          `<p>Story paragraph ${n}. ${"The reporting continues here. ".repeat(8)}</p>`,
+      )
+      .join("");
+    const teaser =
+      '<div class="media-column"><h3>From our other publications</h3>' +
+      `<p>Teaser one ${"read more elsewhere today ".repeat(12)}</p>` +
+      `<p>Teaser two ${"read more elsewhere today ".repeat(12)}</p></div>`;
+    const markdown = clipBody(
+      `<main class="community">${story}</main>${teaser}`,
+    );
+    expect(markdown).toContain("Story paragraph 1.");
+    expect(markdown).toContain("Story paragraph 8.");
+    expect(markdown).not.toContain("Teaser one");
+  });
+
+  test("never rescues a box at the cost of what main kept", () => {
+    // Inside a <figure> the gallery escapes clean-up's pictures-per-paragraph
+    // rule, but its twelve pictures still count against the chapter around it.
+    // Rescued, it got the chapter deleted — report and all — and the retry
+    // returned the comments. Main deletes the gallery and keeps the report.
+    const report = [1, 2, 3]
+      .map(
+        (n) =>
+          `<p>Report paragraph ${n}. ${"The council met on Tuesday to vote ".repeat(4)}</p>`,
+      )
+      .join("");
+    const pictures = Array.from(
+      { length: 12 },
+      (_, i) => `<img src="/g${i}.jpg" alt="Photo ${i}">`,
+    ).join("");
+    const comments = [1, 2, 3, 4, 5, 6]
+      .map(
+        (n) =>
+          `<div class="comment"><p>Comment ${n} ${"I think this is a fine report indeed ".repeat(4)}</p></div>`,
+      )
+      .join("");
+    const markdown = clipBody(
+      `<div class="chapter">${report}<figure><div class="media-column">` +
+        `${pictures}<p>Gallery caption words.</p></div></figure></div>` +
+        `<div class="community">${comments}</div>`,
+    );
+    expect(markdown).toContain("Report paragraph 1.");
+    expect(markdown).toContain("Report paragraph 3.");
+  });
+
+  test("records a hiding class on a box of any tag", () => {
+    // Readability turns a sibling it appends into a <div> — a <main> among
+    // them — so the box clean-up sees need not have been one when the page was
+    // read. The marker is an attribute, which that retagging copies across.
+    const { html } = prepare(
+      '<main class="media-column d-none"><p>Hidden.</p></main>',
+    );
+    expect(html).toContain("data-tiro-hidden-around");
+  });
+
+  test("keeps a box hidden by an ancestor outside the chosen article", () => {
+    // By clean-up Readability has moved the article out of its <main>, so the
+    // hiding class has to be read before it does. Main publishes the article
+    // itself — Readability never knew `d-none` — but not the box.
+    const markdown = clipBody(
+      `<main class="d-none"><article>${filler}` +
+        '<div class="media-column"><p>Hidden quote words here.</p>' +
+        `<p>And its attribution line.</p></div>${filler}</article>` +
+        '<nav><a href="/a">A</a> <a href="/b">B</a></nav></main>',
+    );
+    expect(markdown).toContain("Body sentence");
+    expect(markdown).not.toContain("Hidden quote words");
+  });
+
+  test("leaves a share bar's code block out", () => {
+    expect(
+      clip(
+        '<div class="social-media"><pre><code>share_me()</code></pre></div>',
+      ),
+    ).not.toContain("share_me()");
+  });
+
+  test.each([
+    'class="hidden PA4F1q_media-column"',
+    'hidden class="PA4F1q_media-column"',
+    // Readability's regex never knew `d-none`: the `media` docking was all
+    // that kept this box out, so taking it away would publish it.
+    'class="d-none PA4F1q_media-column"',
+  ])("keeps a box the page hides hidden: %s", (attrs) => {
+    // Two paragraphs: Readability swaps a box holding one for that one, and
+    // the class would never be weighed at all.
+    const markup = `<div ${attrs}><p>Hidden words.</p><p>And more.</p></div>`;
+    expect(clip(markup)).not.toContain("Hidden words.");
+  });
+
+  test.each([
+    "<p>Hidden words.</p><p>And more.</p>",
+    "<pre><code>hidden_code()</code></pre>",
+  ])("keeps a box inside a hidden one hidden: %s", (inside) => {
+    const html = clip(
+      `<div class="d-none"><div class="PA4F1q_media-column">${inside}</div></div>`,
+    );
+    expect(html).not.toContain("Hidden words.");
+    expect(html).not.toContain("hidden_code()");
+  });
+
+  test("judges what a rescued box holds as the rest of the article", () => {
+    // The owner's decision (2026-12-06). A part a class hides is published
+    // here as it is anywhere else Readability cannot see the stylesheet;
+    // whether such parts belong in a clip is a question for the whole article,
+    // not for the boxes this repair happens to rescue.
+    const html = clip(
+      '<div class="PA4F1q_media-column"><p>Visible caption words.</p>' +
+        '<p class="d-none">Alternative words.</p>' +
+        '<figure><div class="d-none"><img src="/alt.jpg" alt="alt"></div>' +
+        "</figure>" +
+        '<pre class="d-none"><code>alt_sample()</code></pre>' +
+        "<p>And a second visible line.</p></div>",
+    );
+    expect(html).toContain("Visible caption words.");
+    expect(html).toContain("And a second visible line.");
+    expect(html).toContain("Alternative words.");
+    expect(html).toContain("alt.jpg");
+    expect(html).toContain("alt_sample()");
+  });
+
+  test("saves a code block whose wrapper says media and scroll at once", () => {
+    // The code pass clears `media-scroll` before Readability, as it has since
+    // 0.11.1; nothing is left for this repair to do.
+    const html = clip(
+      '<div class="media-scroll"><pre><code>run_twice()</code></pre></div>',
+    );
+    expect(html).toContain("run_twice()");
+  });
+
+  test("changes nothing before Readability", () => {
+    // The whole point: the prepared document, which Readability scores to
+    // choose its article, is main's.
+    expect(prepare(column).html).toContain('class="PA4F1q_media-column"');
   });
 });
 
@@ -1526,6 +1829,32 @@ describe("code wrappers Readability would delete", () => {
       '<div class="p-author"><pre><code>whoami</code></pre></div>',
     );
     expect(html).toContain('class="p-author"');
+  });
+
+  test.each([
+    'class="overflow-hidden" id="column-header"',
+    'class="content overflow-hidden" id="scroll-example"',
+  ])("judges a wrapper by its classes alone: %s", (attrs) => {
+    // As it has since 0.11.1. The id is Readability's to read, and a check
+    // written for the media pass must not veto a repair main makes.
+    expect(clip(`<div ${attrs}><pre><code>run()</code></pre></div>`)).toContain(
+      "run()",
+    );
+  });
+
+  test("keeps a block whose ancestor hides only a scrollbar", () => {
+    // The wrapper's own classes only, as since 0.11.1: a refusal here costs a
+    // block main kept, so it may not rest on an ancestor's state class.
+    const window = new Window();
+    window.document.body.innerHTML =
+      `<article class="scrollbar-hidden nav-hidden">${filler}` +
+      '<div class="overflow-hidden"><pre><code>visible_sample()</code></pre>' +
+      `</div>${filler}</article>`;
+    const doc = window.document as unknown as Document;
+    prepareForClipping(doc);
+    expect(new Readability(doc as never).parse()?.content).toContain(
+      "visible_sample()",
+    );
   });
 
   test.each([

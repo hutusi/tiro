@@ -9,6 +9,7 @@ import {
   firstParagraphText,
   foldFiguresIn,
   hasLatexmlFullText,
+  keepMediaBoxesThroughCleanup,
   placeAnchorsIn,
   prepareForClipping,
   readLatexmlMetadata,
@@ -120,6 +121,10 @@ export function clipPage(
       },
     });
     watchChosenArticle(reader);
+    // After the choice, before the clean-up that deletes a box for saying
+    // `media`: the weight that deletes it also scores candidates, so the
+    // repair must not run before the article is chosen.
+    keepMediaBoxesThroughCleanup(reader);
     article = reader.parse();
   } catch {
     article = null;

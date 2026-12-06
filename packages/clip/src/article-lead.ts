@@ -4,6 +4,7 @@ import {
   FIGURE_ATTR,
   followableUrl,
   PULL_QUOTE_ATTR,
+  RESCUED_ATTR,
   UNLIKELY_ROLES,
 } from "./dom-prepare.ts";
 import { srcsetUrlRanges } from "./html-urls.ts";
@@ -258,6 +259,14 @@ export function articleLeadIn(input: LeadInput): string {
   const scratch = input.doc.implementation.createHTMLDocument("");
   const chosen = scratch.body;
   chosen.innerHTML = input.chosen;
+  // Decided on the article main would have returned. A box the "media" repair
+  // rescued (`keepMediaBoxesThroughCleanup`) is no evidence of what Readability
+  // kept of the header: one repeating the cover picture read as the header
+  // kept, and the dek and credit were dropped. Where it does repeat the
+  // picture, the clip shows it twice rather than lose either.
+  for (const box of Array.from(chosen.querySelectorAll(`[${RESCUED_ATTR}]`))) {
+    box.remove();
+  }
   if (lettersIn(chosen.textContent ?? "") < MIN_CHOSEN_LETTERS) return "";
 
   const startKey = firstParagraphKey(chosen);
