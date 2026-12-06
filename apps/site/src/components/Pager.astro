@@ -1,75 +1,78 @@
 ---
-import { pageUrl, pageWindow } from "../lib/pager.ts";
+/**
+ * The design's pager (ADR 0057): newer on the left, where the page is, older
+ * on the right, and where you are in between — no run of page numbers, since
+ * a list read newest first is walked a page at a time, not jumped through.
+ */
+import { pageUrl } from "../lib/pager.ts";
 import { STRINGS } from "../lib/strings.ts";
 
 interface Props {
   current: number;
   last: number;
-  total: number;
-  /** A page's address; the library's by default. The saved-sites gallery
-   * pages the same way under its own path (ADR 0055). */
+  /** A page's address; the library's by default. The saved-sites gallery and
+   * a tag's list page the same way under their own paths. */
   href?: (page: number) => string;
 }
 const { current, last, href = pageUrl } = Astro.props;
 const t = STRINGS.library;
-const items = pageWindow(current, last);
-const cell =
-  "inline-flex h-[30px] min-w-[30px] items-center justify-center rounded-md px-2";
 ---
 
-<nav
-  aria-label={t.pagerLabel}
-  class="mt-10 flex flex-wrap items-center justify-center gap-4 font-ui text-[13px]"
->
+<nav aria-label={t.pagerLabel} class="pager">
   {
     current > 1 ? (
-      <a href={href(current - 1)} class="text-ink-soft hover:text-ink">
+      <a href={href(current - 1)} rel="prev">
         {t.newer}
       </a>
     ) : (
-      <span aria-disabled="true" class="text-ink-mute">
+      <span class="off" aria-disabled="true">
         {t.newer}
       </span>
     )
   }
-  <div class="flex items-center gap-1 font-mono text-xs">
-    {
-      items.map((item) =>
-        item === "…" ? (
-          <span class:list={[cell, "text-ink-mute"]}>…</span>
-        ) : item === current ? (
-          <span
-            aria-current="page"
-            class:list={[
-              cell,
-              "border border-accent-fill bg-accent-fill text-white",
-            ]}
-          >
-            {item}
-          </span>
-        ) : (
-          <a
-            href={href(item)}
-            class:list={[
-              cell,
-              "border border-transparent text-ink-soft hover:border-rule hover:text-ink",
-            ]}
-          >
-            {item}
-          </a>
-        ),
-      )
-    }
-  </div>
+  <span class="where" aria-current="page">{current} / {last}</span>
   {
     current < last ? (
-      <a href={href(current + 1)} class="text-ink-soft hover:text-ink">
+      <a href={href(current + 1)} rel="next">
         {t.older}
       </a>
     ) : (
-      <span aria-disabled="true" class="text-ink-mute">
+      <span class="off" aria-disabled="true">
         {t.older}
       </span>
     )
   }
 </nav>
+
+<style>
+  .pager {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    font-family: var(--font-ui);
+    font-size: 14px;
+  }
+  a,
+  .off {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  a {
+    color: var(--ink);
+    text-decoration: none;
+  }
+  a:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+  .off {
+    color: var(--ink-4);
+  }
+  .where {
+    color: var(--ink-3);
+    font-variant-numeric: tabular-nums;
+  }
+</style>

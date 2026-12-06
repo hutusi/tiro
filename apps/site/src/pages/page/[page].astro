@@ -38,6 +38,8 @@ const { articles, current, last, total } = Astro.props;
   <Library
     articles={articles}
     heading={STRINGS.library.title}
-    pager={{ current, last, total }}
+    subtitle={STRINGS.library.subtitle}
+    byDay
+    pager={{ current, last }}
   />
 </Base>

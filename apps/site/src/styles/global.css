@@ -283,6 +283,15 @@ html[data-page="reader"][data-paired][data-reader-mode="both"] {
 @layer base {
   html {
     font-family: var(--font-serif);
+    /* The gap the design sets between Chinese and a Latin word or a number
+       ("RSS 宇宙"), drawn by the browser rather than typed into the text: the
+       summaries and translations mostly arrive without it. Where it is not
+       supported the text is as before. */
+    text-autospace: normal;
+  }
+  /* Never inside code, where a space that is not in the source misleads. */
+  :where(pre, code, kbd, samp) {
+    text-autospace: no-autospace;
   }
 
   /*

@@ -116,6 +116,7 @@ export const STRINGS = {
   },
   library: {
     title: "文章",
+    subtitle: "剪藏、摘要与翻译，按收藏日期排列",
     viewLabel: "视图",
     viewList: "列表",
     viewCards: "卡片",
@@ -176,16 +177,25 @@ export const STRINGS = {
 } as const;
 
 /**
- * A clip date for list meta: "9 月 3 日" within the current year, the full
- * "2025 年 12 月 1 日" otherwise (spaces per CJK–Latin spacing convention).
- * UTC parts, the same basis as the ISO date the frontmatter records; `now`
- * is injectable so tests do not depend on the build date.
+ * A clip date for list meta: "9月3日" within the current year, the full
+ * "2025年12月1日" otherwise — set solid, as the design writes dates
+ * (ADR 0057). UTC parts, the same basis as the ISO date the frontmatter
+ * records; `now` is injectable so tests do not depend on the build date.
  */
 export function dateLabel(iso: string, now: Date = new Date()): string {
   const date = new Date(iso);
   const year = date.getUTCFullYear();
-  const day = `${date.getUTCMonth() + 1} 月 ${date.getUTCDate()} 日`;
-  return year === now.getUTCFullYear() ? day : `${year} 年 ${day}`;
+  const day = `${date.getUTCMonth() + 1}月${date.getUTCDate()}日`;
+  return year === now.getUTCFullYear() ? day : `${year}年${day}`;
+}
+
+const WEEKDAYS = "日一二三四五六";
+
+/** A day heading in the library: "12月6日 · 星期日". The same UTC day as
+ * `dateLabel`, so a row never sits under a heading naming another date. */
+export function dayLabel(iso: string, now: Date = new Date()): string {
+  const weekday = WEEKDAYS[new Date(iso).getUTCDay()] ?? "";
+  return `${dateLabel(iso, now)} · 星期${weekday}`;
 }
 
 export function minutesLabel(minutes: number): string {
@@ -194,10 +204,6 @@ export function minutesLabel(minutes: number): string {
 
 export function pageTitle(page: number): string {
   return `第 ${page} 页`;
-}
-
-export function pageNote(current: number, last: number, total: number): string {
-  return `第 ${current} / ${last} 页 · 共 ${total} 篇`;
 }
 
 export function articleCountLabel(count: number): string {

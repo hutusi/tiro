@@ -2,7 +2,7 @@
 import Library from "../../components/Library.astro";
 import Base from "../../layouts/Base.astro";
 import { categoryIndex } from "../../lib/articles.ts";
-import { STRINGS } from "../../lib/strings.ts";
+import { articleCountLabel, STRINGS } from "../../lib/strings.ts";
 
 export async function getStaticPaths() {
   return (await categoryIndex()).map((group) => ({
@@ -24,6 +24,6 @@ const heading = `${STRINGS.categories.title} / ${label}`;
     articles={articles}
     sites={sites}
     heading={heading}
-    count={articles.length + sites.length}
+    count={articleCountLabel(articles.length + sites.length)}
   />
 </Base>

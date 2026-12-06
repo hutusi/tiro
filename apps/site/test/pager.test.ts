@@ -1,40 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-  PAGE_SIZE,
-  pageCount,
-  pageUrl,
-  pageWindow,
-  slicePage,
-} from "../src/lib/pager.ts";
-
-describe("pageWindow", () => {
-  test("a single page", () => {
-    expect(pageWindow(1, 1)).toEqual([1]);
-  });
-
-  test("short runs are shown in full", () => {
-    expect(pageWindow(1, 4)).toEqual([1, 2, 3, 4]);
-    expect(pageWindow(3, 5)).toEqual([1, 2, 3, 4, 5]);
-  });
-
-  test("elides the far end from the first page", () => {
-    expect(pageWindow(1, 10)).toEqual([1, 2, "…", 10]);
-    expect(pageWindow(2, 10)).toEqual([1, 2, 3, "…", 10]);
-  });
-
-  test("elides both sides around a middle page", () => {
-    expect(pageWindow(5, 10)).toEqual([1, "…", 4, 5, 6, "…", 10]);
-  });
-
-  test("elides the near end from the last pages", () => {
-    expect(pageWindow(9, 10)).toEqual([1, "…", 8, 9, 10]);
-    expect(pageWindow(10, 10)).toEqual([1, "…", 9, 10]);
-  });
-
-  test("a gap of exactly one page shows the number, not an ellipsis", () => {
-    expect(pageWindow(4, 10)).toEqual([1, 2, 3, 4, 5, "…", 10]);
-  });
-});
+import { PAGE_SIZE, pageCount, pageUrl, slicePage } from "../src/lib/pager.ts";
 
 describe("pageUrl", () => {
   test("page one is the root", () => {

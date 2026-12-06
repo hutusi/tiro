@@ -1,13 +1,14 @@
 ---
 /**
- * The article list: heading, list/cards switch, items, optional pager. One
- * DOM for both views — `html[data-library-view]` (set by the pre-paint
- * script) picks the presentation, so switching never re-renders anything.
+ * A list of articles (ADR 0057): heading, the rows, the pager. The home
+ * library groups its page under day headings; a tag's or a category's list
+ * dates each row instead, and lists its saved sites after the articles.
  */
 import type { Article } from "../lib/articles.ts";
 import type { CollectionSection } from "../lib/collections.ts";
+import { groupByDay } from "../lib/days.ts";
 import type { Site } from "../lib/sites.ts";
-import { pageNote, STRINGS } from "../lib/strings.ts";
+import { STRINGS } from "../lib/strings.ts";
 import ArticleItem from "./ArticleItem.astro";
 import Pager from "./Pager.astro";
 
@@ -20,8 +21,14 @@ interface Props {
    */
   sites?: Site[];
   heading: string;
-  /** Shown beside the heading on filtered lists (a tag, a category). */
-  count?: number;
+  /** Set the heading's leading `#` in the accent, as a tag's page does. */
+  hash?: boolean;
+  /** Shown beside the heading. */
+  count?: string;
+  /** A line under the heading saying what the list is. */
+  subtitle?: string;
+  /** A way back up, above the heading — a tag's page back to the tags. */
+  back?: { href: string; label: string };
   /**
    * What to say when there is nothing to list, or null to say nothing and
    * leave it to the caller.
@@ -32,12 +39,13 @@ interface Props {
    * rather than putting a collection page into the search index.
    */
   emptyText?: string | null;
-  pager?: { current: number; last: number; total: number };
+  pager?: { current: number; last: number; href?: (page: number) => string };
+  /** Group the articles under the day each was clipped. */
+  byDay?: boolean;
   /**
    * The members under headings — a collection's sections (ADR 0051), which
-   * may hold saved sites among the articles. Each one is its own list, so
-   * both views lay out per section; absent, `articles` is the one untitled
-   * list and `sites` a second, titled one.
+   * may hold saved sites among the articles. Absent, `articles` is the one
+   * untitled list and `sites` a second, titled one.
    */
   sections?: CollectionSection[];
 }
@@ -45,150 +53,217 @@ const {
   articles,
   sites = [],
   heading,
+  hash = false,
   count,
+  subtitle,
+  back,
   emptyText = STRINGS.list.empty,
   pager,
-  sections = [
-    {
-      title: null,
-      members: articles.map((article) => ({
-        kind: "article" as const,
-        article,
-      })),
-    },
-    {
-      title: STRINGS.sites.title,
-      members: sites.map((site) => ({ kind: "site" as const, site })),
-    },
-  ].filter((section) => section.members.length > 0),
+  byDay = false,
 } = Astro.props;
+type Member = CollectionSection["members"][number];
+const sections: { title: string | null; members: Member[] }[] = byDay
+  ? groupByDay(articles, (article) => article.frontmatter.clipped_at).map(
+      (day) => ({
+        title: day.label,
+        members: day.items.map((article) => ({
+          kind: "article" as const,
+          article,
+        })),
+      }),
+    )
+  : (Astro.props.sections ??
+    [
+      {
+        title: null,
+        members: articles.map((article) => ({
+          kind: "article" as const,
+          article,
+        })),
+      },
+      {
+        title: STRINGS.sites.title,
+        members: sites.map((site) => ({ kind: "site" as const, site })),
+      },
+    ].filter((section) => section.members.length > 0));
 const isEmpty = sections.every((section) => section.members.length === 0);
-const t = STRINGS.library;
+const titled = sections.some((section) => section.title !== null);
 ---
 
-<div class="mb-7 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-3">
-  <h1 class="text-[34px] font-medium tracking-[-0.01em]">
-    {heading}
-    {
-      count !== undefined && (
-        <span class="ml-2 font-mono text-base font-normal text-ink-mute">
-          {count}
-        </span>
-      )
-    }
-  </h1>
-  <div
-    id="view-toggle"
-    class="segmented mb-1"
-    role="group"
-    aria-label={t.viewLabel}
-  >
-    <button type="button" data-value="list" aria-pressed="false"
-      >{t.viewList}</button
-    >
-    <button type="button" data-value="cards" aria-pressed="false"
-      >{t.viewCards}</button
-    >
-  </div>
-</div>
+<div class="library">
+  {
+    back !== undefined && (
+      <a class="back" href={back.href}>
+        {back.label}
+      </a>
+    )
+  }
+  <header class:list={["head", { "head--ruled": hash }]}>
+    <div class="head-line">
+      <h1>
+        {
+          hash ? (
+            <Fragment>
+              <span class="hash" aria-hidden="true">
+                #
+              </span>
+              {heading.replace(/^#/, "")}
+            </Fragment>
+          ) : (
+            heading
+          )
+        }
+      </h1>
+      {count !== undefined && <span class="count">{count}</span>}
+    </div>
+    {subtitle !== undefined && <p class="subtitle">{subtitle}</p>}
+  </header>
 
-{
-  /* Between the heading and the list: a collection's own description and
+  {
+    /* Between the heading and the list: a collection's own description and
 prose land here, so it does not have to restate the heading markup to put
 something above the list. Nothing renders it by default. */
-}
-<slot />
+  }
+  <slot />
 
-{
-  /* The `data-pagefind-body` is load-bearing, and only here. Pagefind narrows
+  {
+    /* The `data-pagefind-body` is load-bearing, and only here. Pagefind narrows
 the index to those elements while at least one page declares one, and the
 reader declares it per *listed* article — so a vault whose articles are all
 unlisted would declare none, and Pagefind would fall back to indexing every
-page's whole body (the settings page, the 404, this one) or, with nothing to
-index at all, exit non-zero and fail the build. This empty state renders in
-exactly that case, so it is the one page that can hold the declaration without
-putting anything in the index that is not an article. */
-}
-{
-  isEmpty && emptyText !== null && (
-    <p class="text-ink-soft" data-pagefind-body>
-      {emptyText}
-    </p>
-  )
-}
-
-{
-  sections.map((section, i) => (
-    <Fragment>
-      {section.title !== null && (
-        <h2
-          class:list={[
-            "mb-3 font-ui text-[13px] font-medium uppercase tracking-[0.06em] text-ink-mute",
-            i === 0 ? "mt-2" : "mt-10",
-          ]}
-        >
-          {section.title}
-        </h2>
-      )}
-      <ol class="items m-0 list-none p-0">
-        {section.members.map((member) =>
-          member.kind === "article" ? (
-            <ArticleItem
-              article={member.article}
-              headingLevel={section.title === null ? 2 : 3}
-            />
-          ) : (
-            <ArticleItem
-              site={member.site}
-              headingLevel={section.title === null ? 2 : 3}
-            />
-          ),
-        )}
-      </ol>
-    </Fragment>
-  ))
-}
-
-{
-  pager !== undefined && pager.last > 1 && (
-    <Fragment>
-      <Pager {...pager} />
-      <p class="mt-3 text-center font-ui text-xs text-ink-mute">
-        {pageNote(pager.current, pager.last, pager.total)}
+page's whole body (the 404, this one) or, with nothing to index at all, exit
+non-zero and fail the build. This empty state renders in exactly that case, so
+it is the one page that can hold the declaration without putting anything in
+the index that is not an article. */
+  }
+  {
+    isEmpty && emptyText !== null && (
+      <p class="empty" data-pagefind-body>
+        {emptyText}
       </p>
-    </Fragment>
-  )
-}
+    )
+  }
+
+  {
+    sections.map((section) => (
+      <section>
+        {section.title !== null && <h2 class="group">{section.title}</h2>}
+        <ol class="rows">
+          {section.members.map((member) =>
+            member.kind === "article" ? (
+              <ArticleItem
+                article={member.article}
+                headingLevel={titled ? 3 : 2}
+                showDate={!byDay}
+              />
+            ) : (
+              <ArticleItem site={member.site} headingLevel={titled ? 3 : 2} />
+            ),
+          )}
+        </ol>
+      </section>
+    ))
+  }
+
+  {pager !== undefined && pager.last > 1 && <Pager {...pager} />}
+</div>
 
 <style>
-  /*
-   * Column count is not fixed: `auto-fill` divides whatever `--w-library`
-   * currently is (880/1040/1200, a Settings preference), so it lands on 1, 2,
-   * 3 or 4 tracks and never 5 — a fifth needs 1264px of content and the widest
-   * setting gives 1120px. PAGE_SIZE is 12 because it divides all four; keep
-   * the ceiling at four tracks or a full page goes ragged again.
-   */
-  :global(html[data-library-view="cards"]) .items {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-    gap: 16px;
+  .library {
+    display: flex;
+    flex-direction: column;
+    gap: 40px;
+  }
+  .back {
+    align-self: flex-start;
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    margin-bottom: -16px;
+    font-family: var(--font-ui);
+    font-size: 14px;
+    color: var(--ink-2);
+    text-decoration: none;
+  }
+  .back:hover {
+    color: var(--ink);
+  }
+  .head {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .head--ruled {
+    padding-bottom: 24px;
+    border-bottom: 1px solid var(--line-2);
+  }
+  .head-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 12px;
+  }
+  h1 {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: 34px;
+    line-height: 1.2;
+    font-weight: var(--wt-head);
+    letter-spacing: 0.02em;
+  }
+  .head--ruled h1 {
+    font-size: 40px;
+    letter-spacing: 0;
+  }
+  .hash {
+    margin-right: 4px;
+    font-weight: 400;
+    color: var(--accent);
+  }
+  .count {
+    font-family: var(--font-serif);
+    font-size: 20px;
+    color: var(--ink-3);
+  }
+  .head--ruled .count {
+    font-family: var(--font-ui);
+    font-size: 14px;
+  }
+  .subtitle {
+    margin: 0;
+    font-family: var(--font-ui);
+    font-size: 13.5px;
+    color: var(--ink-3);
+  }
+  .empty {
+    margin: 0;
+    color: var(--ink-2);
+  }
+  section {
+    display: flex;
+    flex-direction: column;
+  }
+  .group {
+    margin: 0;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--line-2);
+    font-family: var(--font-ui);
+    font-size: 12.5px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    color: var(--ink-3);
+  }
+  .rows {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  @media (max-width: 47.99rem) {
+    .library {
+      gap: 28px;
+    }
+    h1 {
+      font-size: 28px;
+    }
   }
 </style>
-
-<script is:inline>
-  {
-    const toggle = document.getElementById("view-toggle");
-    const buttons = toggle.querySelectorAll("button");
-    const sync = () => {
-      const view = window.tiroPrefs.libraryView();
-      for (const b of buttons)
-        b.setAttribute("aria-pressed", String(b.dataset.value === view));
-    };
-    for (const b of buttons)
-      b.addEventListener("click", () =>
-        window.tiroPrefs.setLibraryView(b.dataset.value),
-      );
-    document.addEventListener("tiro:prefs", sync);
-    sync();
-  }
-</script>
