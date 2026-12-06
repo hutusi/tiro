@@ -657,9 +657,11 @@ helpers, and the `tiro.yml` config schema. Key invariants:
   a column kept fail. Let nothing the penalty kept out for a reason come back
   in: it was sometimes all that excluded a share panel (`social media-column`,
   which `column` otherwise saves; `id="promo-content"`, whose `content`
-  cancels its `promo`) or a box the page hid (`d-none`, which Readability does
-  not know, on the box or on an ancestor read before Readability moves the
-  article). Expect a fifth. The sweep finds one a change introduces; one every
+  cancels its `promo`), a region its role or a byline attribute rules out (a
+  retry no longer deletes `role="complementary"`), or a box the page hid
+  (`d-none`, which Readability does not know, on the box or an ancestor, read
+  both before any pass moves a box and again before Readability). Expect a
+  fifth. The sweep finds one a change introduces; one every
   clip has had since the first is invisible to it, because both sides of its
   comparison lost the same thing. The fourth was
   found by asking, in a browser, why a page's charts were missing.

@@ -102,6 +102,22 @@ describe("a header Readability left beside the body", () => {
     expect(md).toContain("The landing at Hannibal");
   });
 
+  test("stays out when a media box main keeps already holds the picture", () => {
+    // A data table Readability keeps whatever its class says, so main's
+    // article has the cover and adds no lead. The repair rewrites its class
+    // but rescues nothing; marking it rescued hid the cover from the lead
+    // check, and the dek and a second cover were added.
+    const half = BODY.split("</p>").slice(0, 10).join("</p>");
+    const rest = BODY.split("</p>").slice(10).join("</p>");
+    const body =
+      `${half}</p><table class="media-column"><thead><tr><th>Plate</th></tr>` +
+      `</thead><tbody><tr><td><img src="${LEAD_SRC}" alt=""></td></tr>` +
+      `</tbody></table>${rest}`;
+    const md = clipOf(atlantic(hero(), body), head()).markdown;
+    expect(md).not.toContain(DEK);
+    expect(imageOffsets(md)).toHaveLength(1);
+  });
+
   test("leaves the rest of the header behind", () => {
     const clip = clipOf(atlantic(), head());
     expect(clip.markdown).not.toContain("Mark Twain");

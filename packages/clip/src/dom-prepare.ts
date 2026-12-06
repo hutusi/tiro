@@ -1190,15 +1190,23 @@ export function keepMediaBoxesThroughCleanup(reader: object): void {
       }
       mainPrepare.call(this, asMain);
       mainPrepare.call(this, asRepaired);
+      const keptByMain = survivorsOf(asMain);
+      const keptRepaired = survivorsOf(asRepaired);
       // Main would keep this attempt (it would otherwise retry, and rescued
       // text must not stop that), and the rescue costs nothing main kept.
       if (
         innerText.call(this, asMain, true).length >= threshold &&
-        keepsAllOf(asRepaired, asMain)
+        Array.from(keptByMain).every((n) => keptRepaired.has(n))
       ) {
         for (const { box, after } of rescues) {
           setClassTo(box, after);
-          box.setAttribute(RESCUED_ATTR, "");
+          // Marked only where the rescue is what kept it. A data table main
+          // keeps whatever its class says is no rescue, and marking it would
+          // hide from `articleLeadIn` a cover picture main's article holds.
+          const n = String(elements.indexOf(box));
+          if (!keptByMain.has(n) && keptRepaired.has(n)) {
+            box.setAttribute(RESCUED_ATTR, "");
+          }
         }
       }
     }
@@ -1218,18 +1226,15 @@ function numbered(article: Element): Element {
 }
 
 /**
- * True when every element clean-up left in `baseline` is still in `repaired`.
- * The numbers survive the tags clean-up changes, since `_setNodeTag` copies
- * every attribute across.
+ * The numbers of the elements clean-up left in a numbered copy. They survive
+ * the tags clean-up changes, since `_setNodeTag` copies every attribute across.
  */
-function keepsAllOf(repaired: Element, baseline: Element): boolean {
-  const kept = new Set(
-    Array.from(repaired.querySelectorAll(`[${TRIAL_ATTR}]`), (element) =>
-      element.getAttribute(TRIAL_ATTR),
+function survivorsOf(copy: Element): Set<string> {
+  return new Set(
+    Array.from(
+      copy.querySelectorAll(`[${TRIAL_ATTR}]`),
+      (element) => element.getAttribute(TRIAL_ATTR) ?? "",
     ),
-  );
-  return Array.from(baseline.querySelectorAll(`[${TRIAL_ATTR}]`)).every(
-    (element) => kept.has(element.getAttribute(TRIAL_ATTR)),
   );
 }
 
@@ -1301,7 +1306,14 @@ function mediaRescues(
       NEGATIVE_EXCEPT_MEDIA.test(box.id) ||
       /media/i.test(box.id) ||
       UNLIKELY_CANDIDATES.test(`${after} ${box.id}`) ||
-      BYLINE.test(`${after} ${box.id}`)
+      BYLINE.test(`${after} ${box.id}`) ||
+      // What Readability's first attempt deletes before scoring and a retry
+      // no longer does (`role="complementary"`), and the byline attributes
+      // `_isValidByline` reads beside the class — it stops reading them once
+      // it has a byline, so a second one reaches clean-up.
+      UNLIKELY_ROLES.has(box.getAttribute("role") ?? "") ||
+      box.getAttribute("rel") === "author" ||
+      (box.getAttribute("itemprop") ?? "").includes("author")
     ) {
       continue;
     }
@@ -1334,20 +1346,25 @@ export const RESCUED_ATTR = "data-tiro-rescued";
  * it. An attribute, not a set of elements: when an attempt fails Readability
  * rebuilds the page from its HTML, and only an attribute survives that.
  *
- * A page's own attributes are untrusted, so the document is cleared of this
- * marker and of `RESCUED_ATTR` first. (A page-written hiding marker could only
+ * Run twice, before any pass moves a box and again last; a box hidden at
+ * either point stays hidden. A page's own attributes are untrusted, so the
+ * document is cleared of this marker and of `RESCUED_ATTR` first
+ * (`clearMediaMarkers`). (A page-written hiding marker could only
  * stop a rescue; a page-written rescue marker would hide part of the article
  * from `articleLeadIn`, and add a lead main does not.)
  * The body and the root are not asked: a page is being clipped because it is
  * shown.
  */
-function markHiddenMediaBoxes(doc: Document): void {
+function clearMediaMarkers(doc: Document): void {
   for (const stale of Array.from(
     doc.querySelectorAll(`[${HIDDEN_AROUND_ATTR}], [${RESCUED_ATTR}]`),
   )) {
     stale.removeAttribute(HIDDEN_AROUND_ATTR);
     stale.removeAttribute(RESCUED_ATTR);
   }
+}
+
+function markHiddenMediaBoxes(doc: Document): void {
   // Every element whose class says `media`, whatever its tag: Readability
   // turns a sibling it appends into a `<div>` (`_setNodeTag`, which copies
   // this attribute across), so a `<main class="media-column d-none">` reaches
@@ -4060,6 +4077,11 @@ export function prepareForClipping(
   const figures = new Map(
     figureHosts(doc).map((figure, index) => [figure, index] as const),
   );
+  // Before anything moves a box: `joinSplitArticleBodies` can carry a
+  // `media-column` out of a `<section class="d-none">` into a visible body,
+  // and the last pass below would no longer see what hid it.
+  clearMediaMarkers(doc);
+  markHiddenMediaBoxes(doc);
   // First, and order-independent: it changes no structure, only a tag name the
   // passes below have no opinion about.
   retagFontsAsSpans(doc);
@@ -4113,7 +4135,8 @@ export function prepareForClipping(
   // `markCodeLanguages` gives — everything above may move or replace the very
   // elements a link points at, and the marker has to land on what survives.
   markInDocumentAnchors(doc);
-  // Last, so it reads the classes and ancestors Readability will be handed.
+  // Again, last, so it also reads the classes and ancestors Readability will
+  // be handed. A box hidden at either point stays hidden.
   markHiddenMediaBoxes(doc);
 }
 

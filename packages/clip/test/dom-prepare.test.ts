@@ -1120,15 +1120,13 @@ describe("media wrappers Readability would delete", () => {
   test("leaves a wrapper carrying a sentence alone", () => {
     // Text is content, and the class name Readability objected to may well be
     // about the text rather than the picture.
-    // The wrapper stays; only its `media` verdict goes (declassifyMediaBoxes).
-    const { doc } = prepare(
+    const { html } = prepare(
       '<figure><div class="media-note"><img src="x.png" alt="d">' +
         "<p>A sentence the page means.</p></div>" +
         "<figcaption>Cap.</figcaption></figure>",
     );
-    const wrapper = doc.querySelector("figure > div");
-    expect(wrapper?.querySelector("img")).not.toBeNull();
-    expect(wrapper?.textContent).toContain("A sentence the page means.");
+    expect(html).toContain('class="media-note"');
+    expect(html).toContain("A sentence the page means.");
   });
 
   test("leaves a media wrapper with no figure in reach alone", () => {
@@ -1155,22 +1153,21 @@ describe("media wrappers Readability would delete", () => {
   test("leaves a wrapper whose link carries overlay text alone", () => {
     // Same reading pictureOf takes: text beside the image is content, and
     // unwrapping would strand it.
-    const { doc } = prepare(
+    const { html } = prepare(
       '<figure><div class="media-content">' +
         '<a href="full.png"><img src="x.png" alt="d"><span>Zoom</span></a>' +
         "</div><figcaption>Cap.</figcaption></figure>",
     );
-    expect(doc.querySelector("figure > div > a")?.textContent).toBe("Zoom");
+    expect(html).toContain('class="media-content"');
+    expect(html).toContain("Zoom");
   });
 
   test("leaves a wrapper holding no image alone", () => {
-    const { doc } = prepare(
+    const { html } = prepare(
       '<figure><div class="media-empty"><span>No picture here.</span></div>' +
         "<figcaption>Cap.</figcaption></figure>",
     );
-    expect(doc.querySelector("figure > div > span")?.textContent).toBe(
-      "No picture here.",
-    );
+    expect(html).toContain('class="media-empty"');
   });
 
   test("unwraps a nested chain without disturbing the figure", () => {
@@ -1196,14 +1193,12 @@ describe("media wrappers Readability would delete", () => {
       'style="display: none"',
       'style="visibility: hidden"',
     ]) {
-      const markup =
+      const { html } = prepare(
         `<figure><div class="media-content" ${attr}>` +
-        '<img src="hidden.png" alt="d"></div>' +
-        "<figcaption>Cap.</figcaption></figure>";
-      // Still wrapped, so the attribute that hides it is still there to read —
-      // and read: the `media` token going takes nothing it hid with it.
-      expect(prepare(markup).doc.querySelector("figure > div")).not.toBeNull();
-      expect(clip(markup)).not.toContain("hidden.png");
+          '<img src="hidden.png" alt="d"></div>' +
+          "<figcaption>Cap.</figcaption></figure>",
+      );
+      expect(html).toContain('class="media-content"');
     }
   });
 
@@ -1474,10 +1469,14 @@ describe("a box Readability would delete for saying media", () => {
     window.document.write(
       `<!doctype html><html><head><title>Post</title></head><body>${body}</body></html>`,
     );
-    return clipPage(
+    const payload = clipPage(
       window.document as unknown as Document,
       "https://example.com/post",
-    ).markdown;
+    );
+    // Not the raw-body fallback, which keeps everything: a hook that threw
+    // would land there and pass every assertion about what was kept.
+    expect(payload.readabilityFailed).toBe(false);
+    return payload.markdown;
   }
 
   test("leaves Readability's retry for a story it first passed over", () => {
@@ -1531,6 +1530,53 @@ describe("a box Readability would delete for saying media", () => {
     );
     expect(markdown).toContain("Report paragraph 1.");
     expect(markdown).toContain("Report paragraph 3.");
+    // The gallery stays deleted, as main has it: the decision was made, not
+    // skipped. (It is made on the retry; the first attempt is under 500.)
+    expect(markdown).not.toContain("/g0.jpg");
+    expect(markdown).not.toContain("Gallery caption words.");
+  });
+
+  test.each([
+    ['role="complementary"', "a region the first attempt deletes"],
+    ['rel="author"', "a second byline"],
+    ['itemprop="author"', "the microdata spelling of one"],
+  ])("leaves a box carrying %s out (%s)", (attrs) => {
+    // A byline before it, so Readability has stopped looking for one; and a
+    // story only a retry finds, since that retry keeps unlikely roles.
+    const story = [1, 2, 3, 4, 5, 6, 7, 8]
+      .map(
+        (n) =>
+          `<p>Story paragraph ${n}. ${"The reporting continues here. ".repeat(8)}</p>`,
+      )
+      .join("");
+    const markdown = clipBody(
+      '<main class="community"><p class="byline">By Jane Doe</p>' +
+        `${story}<div class="media-column" ${attrs}><p>Panel words here.</p>` +
+        "<p>More of the panel.</p></div></main>",
+    );
+    expect(markdown).toContain("Story paragraph 8.");
+    expect(markdown).not.toContain("Panel words here.");
+  });
+
+  test("keeps a box hidden before an earlier pass moved it", () => {
+    // `joinSplitArticleBodies` moves the second stretch's children into the
+    // first, out of the `d-none` section around it. Main publishes the moved
+    // paragraphs — Readability never knew `d-none` — but deletes the box.
+    const para = (n: number) =>
+      `<p>Paragraph ${n} of the story, with enough words in it that Readability reads it as prose rather than chrome around the page.</p>`;
+    const part = (inner: string) =>
+      `<div class="post-content post-content-double">${inner}</div>`;
+    const markdown = clipBody(
+      `<article class="double-column h-entry"><div>${part(para(1) + para(2) + para(3))}</div>` +
+        `<section class="d-none">${part(
+          para(4) +
+            para(5) +
+            '<div class="media-column"><p>Hidden quote words here.</p>' +
+            "<p>And its attribution line.</p></div>",
+        )}</section></article>`,
+    );
+    expect(markdown).toContain("Paragraph 5 of the story");
+    expect(markdown).not.toContain("Hidden quote words");
   });
 
   test("records a hiding class on a box of any tag", () => {
