@@ -510,7 +510,10 @@ cut off after 20 minutes; a healthy one takes about two.
   fingerprinted `/_astro/*` is cached for a year as immutable.
   `/vault-assets/*` is cached for a day and then served stale while it
   revalidates. It is never immutable, because a re-clip can put new bytes
-  under the same name (the name hashes the image's source URL). Pages and
+  under the same name (the name hashes the image's source URL). It also
+  carries a Content-Security-Policy that forbids scripts, so an SVG asset
+  opened at its own address cannot run one as the site. Articles show assets
+  through `<img>`, where the policy has no effect. Pages and
   `/pagefind/*` keep Pages' default (revalidate every time), so a deploy is
   visible at once. Check with `curl -sI` on the live URLs, or locally against
   `wrangler pages dev apps/site/dist`, which applies the file the way Pages

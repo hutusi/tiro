@@ -602,6 +602,11 @@ helpers, and the `tiro.yml` config schema. Key invariants:
   image and nothing else (ADR 0020); a fixture holds the line. The resized
   copies of large images keep that rule: an image that will not encode, or a
   build where sharp will not load, serves the original (ADR 0049).
+- **A clipped SVG is someone else's markup on this origin.** The processor
+  saves a page's SVG images as they were, so one could hold a script. An
+  article shows it through `<img>`, which runs none. Opened at its own address
+  under `/vault-assets/`, it is served with a Content-Security-Policy that
+  forbids scripts and gives it an origin of its own (`apps/site/public/_headers`).
 - **An imported document cannot be re-read at all.** Its bytes were never in
   the vault and CI cannot reach the disk they came from, so `--force`
   re-restructures the body rather than re-extracting it. Re-importing the file

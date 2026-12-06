@@ -11,8 +11,16 @@
 # (packages/processor/src/images.ts), so a re-clip can replace a file under
 # the same name. A day fresh, then served stale while it revalidates: never
 # immutable.
+#
+# The CSP matters only to a file opened at its own address. An article shows
+# these through <img>, which runs no script and ignores a CSP on the image.
+# Some are SVGs the processor downloaded from other sites as they were, so one
+# opened directly would otherwise run its scripts as this site. `sandbox` also
+# gives that document an origin of its own, and the style and data: sources
+# keep an SVG's own inline styles and embedded pictures drawing.
 /vault-assets/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+  Content-Security-Policy: default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; font-src data:; sandbox
 
 # Nothing embeds this site, and its pages use no camera, microphone or
 # location.

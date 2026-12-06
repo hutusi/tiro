@@ -23,6 +23,10 @@ numbers carry on unbroken.
   the prose only, so code, links, footnote markers and formulas are untouched.
   `tiro-process repair` fixes the translations already in the vault, and
   never touches the original text.
+- **An SVG saved from a page cannot run scripts on the site.** The site now
+  serves article images with a Content-Security-Policy, so an SVG opened at
+  its own address runs no script it may hold. In articles, images were always
+  shown in a way that runs none.
 
 ## [0.19.2] - 2026-12-06
 
