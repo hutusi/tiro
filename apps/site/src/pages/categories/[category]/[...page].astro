@@ -1,0 +1,52 @@
+---
+import Library from "../../../components/Library.astro";
+import Base from "../../../layouts/Base.astro";
+import type { Article } from "../../../lib/articles.ts";
+import { categoryIndex } from "../../../lib/articles.ts";
+import { pagedPaths, termPageUrl } from "../../../lib/pager.ts";
+import type { Site } from "../../../lib/sites.ts";
+import { articleCountLabel, pageTitle, STRINGS } from "../../../lib/strings.ts";
+
+type Item = { article: Article } | { site: Site };
+
+export async function getStaticPaths() {
+  // Paged like a tag's list, and for the same reasons.
+  return (await categoryIndex()).flatMap((group) => {
+    const items: Item[] = [
+      ...group.articles.map((article) => ({ article })),
+      ...group.sites.map((site) => ({ site })),
+    ];
+    return pagedPaths(items).map((path) => ({
+      params: { category: group.slug, page: path.page },
+      props: {
+        slug: group.slug,
+        label: group.label,
+        total: items.length,
+        current: path.current,
+        last: path.last,
+        items: path.items,
+      },
+    }));
+  });
+}
+
+const { slug, label, total, current, last, items } = Astro.props;
+const base = `/categories/${slug}/`;
+const articles = items.flatMap((item) =>
+  "article" in item ? [item.article] : [],
+);
+const sites = items.flatMap((item) => ("site" in item ? [item.site] : []));
+const title = `${STRINGS.categories.title} · ${label}`;
+---
+
+<Base title={current > 1 ? `${title} · ${pageTitle(current)}` : title}>
+  <Library
+    articles={articles}
+    sites={sites}
+    heading={label}
+    ruled
+    count={articleCountLabel(total)}
+    subtitle={STRINGS.categories.title}
+    pager={{ current, last, href: (page) => termPageUrl(base, page) }}
+  />
+</Base>

@@ -1,5 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { PAGE_SIZE, pageCount, pageUrl, slicePage } from "../src/lib/pager.ts";
+import {
+  PAGE_SIZE,
+  pageCount,
+  pagedPaths,
+  pageUrl,
+  slicePage,
+  termPageUrl,
+} from "../src/lib/pager.ts";
 
 describe("pageUrl", () => {
   test("page one is the root", () => {
@@ -40,5 +47,30 @@ describe("pageCount and slicePage", () => {
     for (const columns of [1, 2, 3, 4]) {
       expect(PAGE_SIZE % columns).toBe(0);
     }
+  });
+});
+
+describe("termPageUrl and pagedPaths", () => {
+  test("page 1 is the base, later pages are under page/N/", () => {
+    expect(termPageUrl("/tags/ai/", 1)).toBe("/tags/ai/");
+    expect(termPageUrl("/tags/ai/", 3)).toBe("/tags/ai/page/3/");
+  });
+
+  test("one path per page, the first with no rest parameter", () => {
+    const items = Array.from({ length: PAGE_SIZE * 2 + 1 }, (_, i) => i);
+    const paths = pagedPaths(items);
+    expect(
+      paths.map((p) => [p.page, p.current, p.last, p.items.length]),
+    ).toEqual([
+      [undefined, 1, 3, PAGE_SIZE],
+      ["page/2", 2, 3, PAGE_SIZE],
+      ["page/3", 3, 3, 1],
+    ]);
+  });
+
+  test("an empty list still has its first page", () => {
+    expect(pagedPaths([])).toEqual([
+      { page: undefined, current: 1, last: 1, items: [] },
+    ]);
   });
 });

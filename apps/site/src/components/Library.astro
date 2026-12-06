@@ -21,8 +21,11 @@ interface Props {
    */
   sites?: Site[];
   heading: string;
-  /** Set the heading's leading `#` in the accent, as a tag's page does. */
+  /** Set a `#` before the heading in the accent, as a tag's page does. */
   hash?: boolean;
+  /** The heading of one term's list — a tag's, a category's: larger, its
+   * count in small type beside it, and a rule under it. */
+  ruled?: boolean;
   /** Shown beside the heading. */
   count?: string;
   /** A line under the heading saying what the list is. */
@@ -54,6 +57,7 @@ const {
   sites = [],
   heading,
   hash = false,
+  ruled = hash,
   count,
   subtitle,
   back,
@@ -98,7 +102,7 @@ const titled = sections.some((section) => section.title !== null);
       </a>
     )
   }
-  <header class:list={["head", { "head--ruled": hash }]}>
+  <header class:list={["head", { "head--ruled": ruled }]}>
     <div class="head-line">
       <h1>
         {
@@ -107,7 +111,7 @@ const titled = sections.some((section) => section.title !== null);
               <span class="hash" aria-hidden="true">
                 #
               </span>
-              {heading.replace(/^#/, "")}
+              {heading}
             </Fragment>
           ) : (
             heading

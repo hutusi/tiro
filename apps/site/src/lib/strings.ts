@@ -157,6 +157,17 @@ export const STRINGS = {
     unavailable: "搜索暂时不可用，请稍后刷新页面重试。",
   },
   categories: { title: "分类" },
+  /** The tag index (ADR 0057). */
+  tags: {
+    title: "标签",
+    subtitle: "由 Tiro 在剪藏时自动生成，按出现次数排列",
+    back: "← 标签",
+    filter: "筛选标签",
+    sortLabel: "排序",
+    byCount: "按次数",
+    byName: "按名称",
+    none: "没有匹配的标签",
+  },
   notFound: {
     title: "页面不存在",
     hint: "这个地址没有对应的内容，可能已被移动或删除。",
