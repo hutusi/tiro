@@ -626,14 +626,45 @@ helpers, and the `tiro.yml` config schema. Key invariants:
   `document.body` with a `readability_failed` frontmatter flag.
 - **Readability judges content by a regex over class names**, before it looks at
   what an element holds, and ordinary CSS collides with those regexes by
-  accident. Three collisions have cost published articles their content:
+  accident. Four collisions have cost published articles their content:
   `ltx_guessed_headers` matched `header` and deleted arXiv's data tables
   (0.9.0); a CSS-module `…media-gallery` matched `media` and deleted every image
   in a gallery (0.11.0); Tailwind's `overflow-hidden` and `code-block-scroll`
   matched `hidden` and `scroll` and deleted every code block on a docs page
-  (0.11.1). The remedy each time is to hand Readability a DOM it judges
-  correctly, never to re-derive its rules — see `dom-prepare.ts`. Expect a
-  fourth; the sweep is what finds them.
+  (0.11.1); and Anthropic's `…media-column` matched `media` again and deleted
+  whole sections of its launch pages, prose and charts alike, because the
+  gallery fix had rescued only boxes of pictures. The remedy each time is to
+  hand Readability a DOM it judges correctly, never to re-derive its rules —
+  see `dom-prepare.ts`. Mind that a class's weight decides two things: which
+  boxes clean-up deletes, and, before that, which part of the page is the
+  article (`_initializeNode` adds it to every candidate's score). The fourth
+  is therefore repaired *after* Readability chooses its article, in a hook on
+  its private `_prepArticle` (`keepMediaBoxesThroughCleanup`); four drafts
+  that rewrote classes beforehand each changed some other verdict, the last
+  letting a sidebar's `media-body` outscore the article. The hook cleans up
+  two copies of each attempt — as main would, and with the rescue — and
+  rescues only when main would keep the attempt and the repaired copy still
+  holds everything main's did. Predicting clean-up failed twice: a rescued
+  teaser stopped the retry that finds the story, and a rescued gallery's
+  pictures got the chapter around it deleted. Passes after Readability that
+  infer what it kept must not count a rescued box as its choice: the lead
+  recovery (ADR 0052) took a rescued copy of the cover picture for the header
+  kept and dropped the dek, so it now reads the article without them
+  (`RESCUED_ATTR`). It leans on four private
+  members (`_prepArticle`, `_getClassWeight`, `_getInnerText`,
+  `_charThreshold`); if a Readability release renames any, the repair turns
+  itself off, leaving the clip as it was before it, and the tests that expect
+  a column kept fail. Let nothing the penalty kept out for a reason come back
+  in: it was sometimes all that excluded a share panel (`social media-column`,
+  which `column` otherwise saves; `id="promo-content"`, whose `content`
+  cancels its `promo`), a region its role or a byline attribute rules out (a
+  retry no longer deletes `role="complementary"`), or a box the page hid
+  (`d-none`, which Readability does not know, on the box or an ancestor, read
+  both before any pass moves a box and again before Readability). Expect a
+  fifth. The sweep finds one a change introduces; one every
+  clip has had since the first is invisible to it, because both sides of its
+  comparison lost the same thing. The fourth was
+  found by asking, in a browser, why a page's charts were missing.
 - **Hotlink-protected or oversized images**: per-image fallback to the
   original URL; an image failure never fails the article. Stage-wide caps
   (`images.max_count`, `total_max_bytes`, `stage_timeout_ms`) stop an

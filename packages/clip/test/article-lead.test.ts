@@ -84,6 +84,40 @@ describe("a header Readability left beside the body", () => {
     );
   });
 
+  test("comes back when a box the media repair rescued repeats the picture", () => {
+    // The cover again inside the body, in a box Readability deletes for its
+    // `media` class and the repair keeps. That copy is no evidence Readability
+    // kept the header, and taking it for one dropped the dek and the credit.
+    const half = BODY.split("</p>").slice(0, 10).join("</p>");
+    const rest = BODY.split("</p>").slice(10).join("</p>");
+    const body =
+      `${half}</p><div class="media-column"><img src="${LEAD_SRC}" alt="">` +
+      "<p>The landing at Hannibal, as the river pilots knew it.</p>" +
+      `<p>From the collection of the author's family.</p></div>${rest}`;
+    const md = clipOf(atlantic(hero(), body), head()).markdown;
+    expect(md.startsWith(`${DEK}\n\n![](${LEAD_SRC})`)).toBe(true);
+    expect(md).toContain("Currier & Ives / Library of Congress");
+    // The rescued box is still there: the picture twice, rather than either
+    // the box or the lead lost.
+    expect(md).toContain("The landing at Hannibal");
+  });
+
+  test("stays out when a media box main keeps already holds the picture", () => {
+    // A data table Readability keeps whatever its class says, so main's
+    // article has the cover and adds no lead. The repair rewrites its class
+    // but rescues nothing; marking it rescued hid the cover from the lead
+    // check, and the dek and a second cover were added.
+    const half = BODY.split("</p>").slice(0, 10).join("</p>");
+    const rest = BODY.split("</p>").slice(10).join("</p>");
+    const body =
+      `${half}</p><table class="media-column"><thead><tr><th>Plate</th></tr>` +
+      `</thead><tbody><tr><td><img src="${LEAD_SRC}" alt=""></td></tr>` +
+      `</tbody></table>${rest}`;
+    const md = clipOf(atlantic(hero(), body), head()).markdown;
+    expect(md).not.toContain(DEK);
+    expect(imageOffsets(md)).toHaveLength(1);
+  });
+
   test("leaves the rest of the header behind", () => {
     const clip = clipOf(atlantic(), head());
     expect(clip.markdown).not.toContain("Mark Twain");

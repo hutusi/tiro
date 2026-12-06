@@ -1091,6 +1091,300 @@ export function watchChosenArticle(reader: object): void {
 }
 
 /**
+ * Have Readability keep the boxes its clean-up would delete for a class saying
+ * `media` and for nothing else — after it has chosen its article, and only on
+ * an attempt it would have kept anyway.
+ *
+ * `_getClassWeight` docks 25 for a class matching its `negative` regex, which
+ * contains `media`, and `_cleanConditionally` deletes a `<div>`, `<ul>` or
+ * `<table>` outright once that weight is below zero, its content score a
+ * literal `0` there. So a box named for its layout — Anthropic's launch pages
+ * set each chart, customer quote and side-by-side transcript in a
+ * `…media-column` — is deleted with everything in it, prose included, before
+ * anything looks at what it holds. A clip of the Claude Opus 5.5 page lost two
+ * charts and their descriptions, three customer quotes and a side-by-side
+ * transcript this way, about 4,700 characters, with nothing to say they had
+ * been there.
+ *
+ * The repair must not change which article Readability returns, and two of
+ * its decisions read what this changes:
+ *
+ * - Which part of the page is the article. `_initializeNode` adds the same
+ *   weight to every candidate's score, and rewriting classes before
+ *   Readability ran — every early draft of this fix — let a sidebar's
+ *   `media-body`, worth 0 with `media` and +25 without, outscore a
+ *   five-paragraph article. Hence a hook on `_prepArticle`, which Readability
+ *   calls once it has chosen.
+ * - Whether to keep the attempt at all. After clean-up Readability measures
+ *   the text and, under 500 characters, tries again with looser rules — the
+ *   retry that finds a story whose container is classed `community`. Rescued
+ *   text could carry a teaser over the line and stop that retry; a rescued
+ *   gallery could make clean-up delete the chapter around it and start one.
+ *
+ * So each attempt is cleaned up twice on copies, once as main would and once
+ * with the rescue, and the rescue is made only when main would keep the
+ * attempt and the repaired copy still holds every element main's kept. What
+ * reaches the reader is then main's article plus boxes, never less.
+ *
+ * All or nothing, per attempt: when one box would cost something main kept,
+ * none is rescued and the attempt is main's. Trying the boxes one at a time
+ * would recover more on such a page, at more clean-ups and more to get wrong;
+ * it is left until a real page needs it.
+ *
+ * Rescued boxes are marked (`RESCUED_ATTR`) for the passes after Readability
+ * that infer from its article what it kept of the page — `articleLeadIn`
+ * decides on the article without them.
+ *
+ * `_prepArticle`, `_getClassWeight`, `_getInnerText` and `_charThreshold` are
+ * private, as `watchChosenArticle`'s hook is. If a release renames any of
+ * them, nothing is rescued — main's clip — and the tests that expect a column
+ * kept fail and say so.
+ */
+export function keepMediaBoxesThroughCleanup(reader: object): void {
+  type Internals = {
+    _prepArticle?: (this: unknown, article: Element) => unknown;
+    _getClassWeight?: (this: unknown, element: Element) => number;
+    _getInnerText?: (
+      this: unknown,
+      element: Element,
+      normalize: boolean,
+    ) => string;
+    _charThreshold?: number;
+  };
+  const internals = reader as Internals;
+  const prepare = internals._prepArticle;
+  // Readability's own clean-up, without any hook installed on this instance:
+  // what main runs on the attempt.
+  const mainPrepare = (Object.getPrototypeOf(reader) as Internals | null)
+    ?._prepArticle;
+  const weigh = internals._getClassWeight;
+  const innerText = internals._getInnerText;
+  const threshold = internals._charThreshold;
+  if (
+    typeof prepare !== "function" ||
+    typeof mainPrepare !== "function" ||
+    typeof weigh !== "function" ||
+    typeof innerText !== "function" ||
+    typeof threshold !== "number"
+  ) {
+    return;
+  }
+  internals._prepArticle = function (this: unknown, article: Element) {
+    const rescues = mediaRescues(article, (element) =>
+      weigh.call(this, element),
+    );
+    if (rescues.length > 0) {
+      // Clean up two copies — one as main does, one with the rescue — and
+      // compare what each kept, rather than predicting how clean-up will take
+      // the rescue. Predicting is what failed: a rescued gallery's twelve
+      // pictures made `_cleanConditionally` delete the chapter around it for
+      // having too few paragraphs per image, and the retry that followed
+      // returned the comments instead of the report.
+      const elements = Array.from(article.querySelectorAll("*"));
+      const asMain = numbered(article);
+      const asRepaired = numbered(article);
+      const twins = Array.from(asRepaired.querySelectorAll("*"));
+      for (const { box, after } of rescues) {
+        const twin = twins[elements.indexOf(box)];
+        if (twin !== undefined) setClassTo(twin, after);
+      }
+      mainPrepare.call(this, asMain);
+      mainPrepare.call(this, asRepaired);
+      const keptByMain = survivorsOf(asMain);
+      const keptRepaired = survivorsOf(asRepaired);
+      // Main would keep this attempt (it would otherwise retry, and rescued
+      // text must not stop that), and the rescue costs nothing main kept.
+      if (
+        innerText.call(this, asMain, true).length >= threshold &&
+        Array.from(keptByMain).every((n) => keptRepaired.has(n))
+      ) {
+        for (const { box, after } of rescues) {
+          setClassTo(box, after);
+          // Marked only where the rescue is what kept it. A data table main
+          // keeps whatever its class says is no rescue, and marking it would
+          // hide from `articleLeadIn` a cover picture main's article holds.
+          const n = String(elements.indexOf(box));
+          if (!keptByMain.has(n) && keptRepaired.has(n)) {
+            box.setAttribute(RESCUED_ATTR, "");
+          }
+        }
+      }
+    }
+    return prepare.call(this, article);
+  };
+}
+
+/** Numbers each element of a copy of `article`, in document order. */
+const TRIAL_ATTR = "data-tiro-trial";
+
+function numbered(article: Element): Element {
+  const copy = article.cloneNode(true) as Element;
+  Array.from(copy.querySelectorAll("*")).forEach((element, index) => {
+    element.setAttribute(TRIAL_ATTR, String(index));
+  });
+  return copy;
+}
+
+/**
+ * The numbers of the elements clean-up left in a numbered copy. They survive
+ * the tags clean-up changes, since `_setNodeTag` copies every attribute across.
+ */
+function survivorsOf(copy: Element): Set<string> {
+  return new Set(
+    Array.from(
+      copy.querySelectorAll(`[${TRIAL_ATTR}]`),
+      (element) => element.getAttribute(TRIAL_ATTR) ?? "",
+    ),
+  );
+}
+
+function setClassTo(element: Element, value: string): void {
+  if (value === "") element.removeAttribute("class");
+  else element.setAttribute("class", value);
+}
+
+/**
+ * The elements Readability deletes for a class it docks: `_cleanConditionally`
+ * deletes these five once `weight + contentScore < 0` (`Readability.js:793`,
+ * `:826`), and `_cleanHeaders` these two at `weight < 0` (`:2659`). A class
+ * costs any other element nothing at this point, so there is nothing there to
+ * rescue.
+ */
+const DELETED_FOR_CLASS = "div, ul, table, form, fieldset, h1, h2";
+
+/**
+ * Each box in `article` that Readability's own weight (`weigh`) would delete
+ * for saying `media` and for nothing else, with the class it gets once the word
+ * is taken out.
+ *
+ * Only the word goes: `PA4F1q_media-column` becomes `PA4F1q_-column`, and the
+ * box keeps every other word of its name.
+ *
+ * The rule is that nothing main kept out for a reason comes back in, and a box
+ * is left exactly as it came when:
+ *
+ * - Readability is not deleting it for its class at all. `media-body` weighs
+ *   nothing — `body` makes up for `media` — and main keeps it.
+ * - Its class or id still says something Readability objects to with the word
+ *   gone: another negative word (`id="promo-content"`, whose `content` would
+ *   otherwise cancel its `promo`), an unlikely candidate (`social
+ *   media-column`, which `okMaybeItsACandidate` let through for its `column`),
+ *   or a byline.
+ * - The page hides it, by a class on it or on anything around it
+ *   (`markHiddenMediaBoxes`, recorded before Readability moved the article out
+ *   of the page). Readability's regex never knew Bootstrap's `d-none`, so
+ *   `d-none media-column` was kept out by its `media` alone.
+ *
+ * What a rescued box holds is judged as the rest of the article is, by the
+ * owner's decision (2026-12-06): a part a class hides is published as it is
+ * anywhere else Readability cannot see the stylesheet. Whether class-hidden
+ * content belongs in a clip is a question for the whole article, not for the
+ * boxes this happens to rescue.
+ */
+function mediaRescues(
+  article: Element,
+  weigh: (element: Element) => number,
+): { box: Element; after: string }[] {
+  const rescues: { box: Element; after: string }[] = [];
+  for (const box of Array.from(article.querySelectorAll(DELETED_FOR_CLASS))) {
+    const hidden = box.hasAttribute(HIDDEN_AROUND_ATTR);
+    box.removeAttribute(HIDDEN_AROUND_ATTR);
+    if (hidden || weigh(box) >= 0) continue;
+    const classes = classListOf(box);
+    const after = classes
+      .flatMap((token) => {
+        const rest = token.replace(/media/gi, "");
+        // `media` alone leaves nothing; `media-` leaves a hyphen. Neither says
+        // anything, so neither is kept.
+        return rest === token || /[a-z0-9]/i.test(rest) ? [rest] : [];
+      })
+      .join(" ");
+    if (after === classes.join(" ")) continue;
+    if (
+      NEGATIVE_EXCEPT_MEDIA.test(after) ||
+      // An id is docked separately, and this takes nothing out of it.
+      NEGATIVE_EXCEPT_MEDIA.test(box.id) ||
+      /media/i.test(box.id) ||
+      UNLIKELY_CANDIDATES.test(`${after} ${box.id}`) ||
+      BYLINE.test(`${after} ${box.id}`) ||
+      // What Readability's first attempt deletes before scoring and a retry
+      // no longer does (`role="complementary"`), and the byline attributes
+      // `_isValidByline` reads beside the class — it stops reading them once
+      // it has a byline, so a second one reaches clean-up.
+      UNLIKELY_ROLES.has(box.getAttribute("role") ?? "") ||
+      box.getAttribute("rel") === "author" ||
+      (box.getAttribute("itemprop") ?? "").includes("author")
+    ) {
+      continue;
+    }
+    rescues.push({ box, after });
+  }
+  return rescues;
+}
+
+/**
+ * Marks a box `mediaRescues` must leave alone because the page hides it.
+ * Written by `markHiddenMediaBoxes`, read and removed by `mediaRescues`.
+ */
+const HIDDEN_AROUND_ATTR = "data-tiro-hidden-around";
+
+/**
+ * Marks a box `keepMediaBoxesThroughCleanup` rescued, so a pass after
+ * Readability can ask what main's article held. `articleLeadIn` reads the
+ * article to decide whether Readability kept the page's header, and a rescued
+ * box repeating the cover picture is not evidence that it did.
+ */
+export const RESCUED_ATTR = "data-tiro-rescued";
+
+/**
+ * Record which boxes saying `media` the page hides, by a class on them or on
+ * anything around them short of the body, while their ancestors are still
+ * there to ask.
+ *
+ * By clean-up Readability has moved its article out of the page, so an
+ * `<article>` inside a `<main class="d-none">` no longer has the `<main>` above
+ * it. An attribute, not a set of elements: when an attempt fails Readability
+ * rebuilds the page from its HTML, and only an attribute survives that.
+ *
+ * Run twice, before any pass moves a box and again last; a box hidden at
+ * either point stays hidden. A page's own attributes are untrusted, so the
+ * document is cleared of this marker and of `RESCUED_ATTR` first
+ * (`clearMediaMarkers`). (A page-written hiding marker could only
+ * stop a rescue; a page-written rescue marker would hide part of the article
+ * from `articleLeadIn`, and add a lead main does not.)
+ * The body and the root are not asked: a page is being clipped because it is
+ * shown.
+ */
+function clearMediaMarkers(doc: Document): void {
+  for (const stale of Array.from(
+    doc.querySelectorAll(`[${HIDDEN_AROUND_ATTR}], [${RESCUED_ATTR}]`),
+  )) {
+    stale.removeAttribute(HIDDEN_AROUND_ATTR);
+    stale.removeAttribute(RESCUED_ATTR);
+  }
+}
+
+function markHiddenMediaBoxes(doc: Document): void {
+  // Every element whose class says `media`, whatever its tag: Readability
+  // turns a sibling it appends into a `<div>` (`_setNodeTag`, which copies
+  // this attribute across), so a `<main class="media-column d-none">` reaches
+  // clean-up as a box it may delete.
+  for (const box of Array.from(doc.querySelectorAll("[class]"))) {
+    if (!/media/i.test(box.getAttribute("class") ?? "")) continue;
+    for (
+      let node: Element | null = box;
+      node !== null && node.nodeName !== "BODY" && node.nodeName !== "HTML";
+      node = node.parentElement
+    ) {
+      if (pageHides(node)) {
+        box.setAttribute(HIDDEN_AROUND_ATTR, "");
+        break;
+      }
+    }
+  }
+}
+
+/**
  * Drop what Readability kept of an `<aside>`, from the article element it is
  * about to return — finishing its own rule for the one aside its sibling pass
  * renamed out of reach (`markAsides`). Any marked element still here was
@@ -3484,17 +3778,6 @@ function declassifyCodeWrappers(doc: Document): void {
   }
 }
 
-/**
- * Readability's `negative` regex, copied verbatim from `Readability.js:146`.
- *
- * Verbatim, with nothing carved out of it, because the exceptions now live in
- * `isLayoutCollision` as a question about a single token rather than as edits
- * to a shared pattern. `NEGATIVE_EXCEPT_MEDIA` above shows the cost of the
- * other approach: a reader has to diff two long regexes to see what was excused.
- */
-const READABILITY_NEGATIVE =
-  /-ad-|hidden|^hid$| hid$| hid |^hid |banner|combx|comment|com-|contact|footer|gdpr|masthead|meta|outbrain|promo|related|scroll|share|shoutbox|sidebar|skyscraper|sponsor|shopping|tags|widget/i;
-
 function dropLayoutCollisions(element: Element): void {
   const classes = classListOf(element);
   const kept = classes.filter((name) => !isLayoutCollision(name, element));
@@ -3517,11 +3800,16 @@ function dropLayoutCollisions(element: Element): void {
  * to anticipate class names. `overflow-hidden` minus `hidden` is `overflow-`,
  * which Readability does not object to, so the objection was entirely the
  * collision — and a name nobody has seen yet is judged by the same rule.
+ *
+ * Asked of `NEGATIVE_EXCEPT_MEDIA`, as it has been since 0.11.1, so a token
+ * whose only fault is `media` is not this pass's to judge: it is
+ * `keepMediaBoxesThroughCleanup`'s, once Readability has chosen its article.
+ * (A wrapper's `media-scroll` is still cleared here, as it always was.)
  */
 function isLayoutCollision(token: string, element: Element): boolean {
-  if (!READABILITY_NEGATIVE.test(token)) return false;
+  if (!NEGATIVE_EXCEPT_MEDIA.test(token)) return false;
   if (hidesElement(token, element)) return false;
-  return !READABILITY_NEGATIVE.test(token.replace(/hidden|scroll/gi, ""));
+  return !NEGATIVE_EXCEPT_MEDIA.test(token.replace(/hidden|scroll/gi, ""));
 }
 
 /**
@@ -3789,6 +4077,11 @@ export function prepareForClipping(
   const figures = new Map(
     figureHosts(doc).map((figure, index) => [figure, index] as const),
   );
+  // Before anything moves a box: `joinSplitArticleBodies` can carry a
+  // `media-column` out of a `<section class="d-none">` into a visible body,
+  // and the last pass below would no longer see what hid it.
+  clearMediaMarkers(doc);
+  markHiddenMediaBoxes(doc);
   // First, and order-independent: it changes no structure, only a tag name the
   // passes below have no opinion about.
   retagFontsAsSpans(doc);
@@ -3842,6 +4135,9 @@ export function prepareForClipping(
   // `markCodeLanguages` gives — everything above may move or replace the very
   // elements a link points at, and the marker has to land on what survives.
   markInDocumentAnchors(doc);
+  // Again, last, so it also reads the classes and ancestors Readability will
+  // be handed. A box hidden at either point stays hidden.
+  markHiddenMediaBoxes(doc);
 }
 
 /** Readability's own words for a class that holds an article (its

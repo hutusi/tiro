@@ -23,6 +23,14 @@ numbers carry on unbroken.
   the prose only, so code, links, footnote markers and formulas are untouched.
   `tiro-process repair` fixes the translations already in the vault, and
   never touches the original text.
+- **Clips keep boxes whose class name says "media".** Readability deletes
+  any box whose CSS class contains `media`, whatever it holds. Anthropic's
+  launch pages set charts, customer quotes and model transcripts in such
+  boxes, and a clip of the Claude Opus 5.5 page lost about 4,700 characters
+  of them without a trace. Clips now keep those boxes. Boxes named as
+  furniture (`media-sidebar`, `social media-column`) and boxes the page hides
+  are still left out, and which part of a page counts as the article is
+  unchanged.
 - **An SVG saved from a page cannot run scripts on the site.** The site now
   serves article images with a Content-Security-Policy, so an SVG opened at
   its own address runs no script it may hold. In articles, images were always
