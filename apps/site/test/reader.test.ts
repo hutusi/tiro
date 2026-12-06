@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { PULL_QUOTE_MARK } from "@tiro/shared";
 import {
   buildReaderView,
-  languageLabel,
   neighbors,
   skipsLiftedH1,
 } from "../src/lib/reader.ts";
@@ -650,19 +649,6 @@ describe("a pull quote in the reader (ADR 0041)", () => {
     expect(view.kind).toBe("paired");
     if (view.kind !== "paired") return;
     expect(view.rows[1]?.translation).toContain("<blockquote>");
-  });
-});
-
-describe("languageLabel", () => {
-  test("names the language in itself, capitalized where it can be", () => {
-    expect(languageLabel("en")).toBe("ENGLISH");
-    expect(languageLabel("fr")).toBe("FRANÇAIS");
-    expect(languageLabel("ja")).toBe("日本語");
-  });
-
-  test("falls back to the code, and to ORIGINAL with none", () => {
-    expect(languageLabel("xx-notalang")).toBe("XX-NOTALANG");
-    expect(languageLabel(undefined)).toBe("ORIGINAL");
   });
 });
 

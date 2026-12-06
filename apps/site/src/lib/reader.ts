@@ -118,26 +118,6 @@ export function buildReaderView(
 }
 
 /**
- * The label over the original's column when the two sit side by side
- * (ADR 0057): the language's own name for itself — "ENGLISH", "FRANÇAIS",
- * "日本語" — capitalized where the script has capitals. Falls back to the
- * code itself, uppercased, for a tag `Intl` cannot name, and to "ORIGINAL"
- * for an article with no recorded language.
- */
-export function languageLabel(lang: string | undefined): string {
-  if (lang === undefined || lang === "") return "ORIGINAL";
-  let name: string | undefined;
-  try {
-    name = new Intl.DisplayNames([lang], { type: "language" }).of(lang);
-  } catch {
-    name = undefined;
-  }
-  return (name === undefined || name === lang ? lang : name).toLocaleUpperCase(
-    lang,
-  );
-}
-
-/**
  * The articles either side of one in a list read newest first: `newer` the
  * one before it, `older` the one after. Both null when it is not in the list
  * at all — an unlisted article, which must not lead anywhere a list would not.

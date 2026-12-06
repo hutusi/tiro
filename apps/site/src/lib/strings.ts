@@ -80,9 +80,12 @@ export const STRINGS = {
     openSource: "在原站打开",
     /** The toolbar's label for that link; the domain is in its title. */
     openSourceShort: "原网页",
-    /** The column labels side by side; the original's is its language's
-     * own name (`languageLabel`). */
-    translationColumn: "中文",
+    /** The column labels side by side — the versions, named as the mode
+     * switch names them. Not the original's language: `lang` is "en" for
+     * every article that is not Chinese (the processor's "not the target",
+     * not a detection), so a French original would be labelled English. */
+    originalColumn: "原文",
+    translationColumn: "译文",
     /** Either side of the end of an article. */
     neighborsLabel: "相邻文章",
     newer: "← 更新的一篇",

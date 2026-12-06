@@ -21,12 +21,7 @@ import { leadImage } from "../../lib/covers.ts";
 import { installImageFallback } from "../../lib/image-fallback.ts";
 import { shortPathForSlug } from "../../lib/short-links.ts";
 import { sourceLabel } from "../../lib/source-label.ts";
-import {
-  buildReaderView,
-  languageLabel,
-  neighbors,
-  skipsLiftedH1,
-} from "../../lib/reader.ts";
+import { buildReaderView, neighbors, skipsLiftedH1 } from "../../lib/reader.ts";
 import { dateLabel, minutesLabel, STRINGS } from "../../lib/strings.ts";
 import { isUnlisted } from "../../lib/visibility.ts";
 
@@ -130,8 +125,6 @@ const hasSummaryOrig = paired && meta.summaryOrig !== null;
 // `key[attr]` form, so none of it joins the indexed text and a comma in a tag
 // cannot split a value.
 const searchThumb = tileSrc(leadImage(article));
-// Over the original's column side by side, in the language's own name.
-const originalLabel = languageLabel(frontmatter.lang);
 const tagLinks = await Promise.all(
   (frontmatter.tags ?? []).map(async (tag) => ({
     tag,
@@ -393,7 +386,7 @@ const tagLinks = await Promise.all(
       view.kind === "paired" && (
         <div id="reader" class="measure">
           <div class="reader-row columns" aria-hidden="true">
-            <p>{originalLabel}</p>
+            <p>{t.originalColumn}</p>
             <p>{t.translationColumn}</p>
           </div>
           {rows.map((row) => (
