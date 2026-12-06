@@ -249,6 +249,7 @@ const mainClass = [
         // dark-mode machine must not wake up on dark paper.
         const legacy = read(P.PREF_KEYS.legacyTheme);
         if (legacy === "dark" || legacy === "light") {
+          // Light meant cream then, the default of its day.
           paper = legacy === "dark" ? "dark" : "cream";
           write(P.PREF_KEYS.paper, paper);
         }
@@ -257,7 +258,7 @@ const mainClass = [
       if (!P.PAPERS.includes(paper)) {
         paper = matchMedia("(prefers-color-scheme: dark)").matches
           ? "dark"
-          : "cream";
+          : "white";
       }
       root.dataset.paper = paper;
 

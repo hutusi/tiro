@@ -7,7 +7,9 @@
  * through the `tiroPrefs` object that script exposes — so nothing else in the
  * site spells a key or a bound.
  */
-export const PAPERS = ["cream", "white", "dark"] as const;
+/** In the order the switch shows them: 白, 米, 深. White is the default for a
+ * reader who has not chosen, unless their system asks for dark (ADR 0057). */
+export const PAPERS = ["white", "cream", "dark"] as const;
 export type Paper = (typeof PAPERS)[number];
 
 export const READER_MODES = ["both", "translation", "original"] as const;

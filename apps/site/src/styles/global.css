@@ -9,9 +9,15 @@
  * never the --color-* names below: `@theme inline` substitutes those away at
  * build time, so they do not exist as runtime custom properties.
  *
- * Three papers (ADR 0014): cream is the default and lives on :root; white and
- * dark override on `html[data-paper]`, which the pre-paint script in
- * Base.astro sets before first paint.
+ * Three papers, from the design's table (ADR 0057): white is the default and
+ * lives on :root; cream and dark override on `html[data-paper]`, which the
+ * pre-paint script in Base.astro sets before first paint.
+ *
+ * The design's names, one role each: `bg` the page, `surf` a tinted surface
+ * (current nav item, chips, segmented tracks), `raised` a lifted one (inputs,
+ * the pressed segment, popovers), four inks from text to disabled, two rules
+ * (`line` between rows, `line-2` under headings and round controls), and `zh`
+ * for translated body text.
  */
 :root {
   /* The page gutter, as a token rather than four copies of
@@ -19,28 +25,50 @@
      so the two cannot drift apart at a non-default root font size. */
   --gutter: 1rem;
 
-  --paper: #f4efe4;
-  --field: #f9f5ec; /* cards, inputs — a shade lighter than the paper */
+  --bg: #fafaf7;
+  --surf: #f0eee8;
+  --raised: #ffffff;
   --ink: #1e1b16;
-  --ink-soft: #5a544a;
-  --ink-mute: #6f6a60; /* meta, help, counts: 4.7:1 on cream, 4.9:1 on field */
-  --ink-zh: #2a2620; /* translation body: a touch lighter than Latin ink */
-  --rule: rgba(30, 27, 22, 0.12);
-  --chip: rgba(30, 27, 22, 0.05); /* active nav, inline code */
-  --wash: rgba(30, 27, 22, 0.05); /* hover */
-  --accent: #8f2f2f; /* oxblood: links, rings — 7:1 on cream */
+  --ink-2: #57544d;
+  --ink-3: #75716a; /* meta, help, counts: 4.7:1 on the page */
+  --ink-4: #a8a49c; /* disabled only — never text that has to be read */
+  --line: #eceae4;
+  --line-2: #dfdcd4;
+  --zh: #2b2823;
+  --accent: #8f2f2f; /* oxblood: links, rings — 7.7:1 on the page */
   --accent-hover: #6b2020; /* links on hover: deeper on light paper */
-  /* Filled controls with white text (selected segment, current page). One
-     colour serves both roles on light paper; dark paper needs two, so every
-     fill goes through this token rather than --accent. */
+  --mark: rgba(143, 47, 47, 0.12);
+  --shadow: 0 1px 2px rgba(30, 27, 22, 0.08);
+  --pop: 0 14px 40px rgba(30, 27, 22, 0.12);
+  --scrim: rgba(30, 27, 22, 0.28);
+  /* Filled controls with white text. One colour serves both roles on light
+     paper; dark paper needs two, so every fill goes through this token rather
+     than --accent. */
   --accent-fill: #8f2f2f; /* white on it: 8:1 */
   /* Degraded-state notices (a zh.md that failed block alignment). Burnt
      orange rather than the oxblood accent so a warning never reads as a
      link. 5.5:1 on cream, 6.0:1 on white — it carries 13px body text. */
   --warn: #a24400;
-  --logo-accent: var(--accent);
   --selection: #d5e3d9; /* sage, on every paper */
-  --shadow-card: 0 8px 24px rgba(30, 27, 22, 0.1);
+
+  /* Weights by role. The dark paper sets each a step heavier: light text on a
+     dark ground reads thinner than the same weight the other way round, and
+     the variable faces (ADR 0057) can take any value in between. */
+  --wt-head: 600;
+  --wt-body: 500;
+  --wt-light: 400;
+
+  /* The names the site used before ADR 0057, each now one of the above. */
+  --paper: var(--bg);
+  --field: var(--raised);
+  --ink-soft: var(--ink-2);
+  --ink-mute: var(--ink-3);
+  --ink-zh: var(--zh);
+  --rule: var(--line-2);
+  --chip: var(--surf);
+  --wash: var(--surf);
+  --logo-accent: var(--accent);
+  --shadow-card: var(--pop);
 
   /* Reading widths, adjustable in three steps from Settings (`data-width`).
      `--w-reader` is not on that dial: the single column's line length is a
@@ -150,48 +178,69 @@ html[data-page="reader"][data-paired][data-reader-mode="both"] {
   --w-page: var(--w-reader-wide);
 }
 
-[data-paper="white"] {
-  --paper: #fbfaf7;
-  --field: #ffffff;
+[data-paper="cream"] {
+  --bg: #f4efe4;
+  --surf: #eae4d7;
+  --raised: #fbf8f1;
+  --ink-2: #55514a;
+  --ink-3: #6b665c; /* 5.0:1 on cream */
+  --ink-4: #a49e92;
+  --line: #e6e0d3;
+  --line-2: #d9d2c3;
 }
 
 [data-paper="dark"] {
   color-scheme: dark;
-  --paper: #1c1a17;
-  --field: #2a2723;
-  --ink: #e8e2d6;
-  --ink-soft: #b8b1a4;
-  --ink-mute: #9a9387; /* 5.7:1 on dark paper, 4.9:1 on the dark field */
-  --ink-zh: #ddd6c9;
-  --rule: rgba(232, 226, 214, 0.14);
-  --chip: rgba(232, 226, 214, 0.08);
-  --wash: rgba(232, 226, 214, 0.05);
+  --bg: #171614;
+  --surf: #24221f;
+  --raised: #2a2825;
+  --ink: #ece8e0;
+  --ink-2: #bdb8ae;
+  --ink-3: #948f85; /* 5.6:1 on dark paper */
+  --ink-4: #5f5b54;
+  --line: #282623;
+  --line-2: #37342f;
+  --zh: #dcd7cd;
   /* Text and fill part ways on dark paper: a red light enough to read as a
-     link (5.4:1 on this ground) is too light to carry white text, and the
-     design's #c4544f manages neither (3.9:1 as text, 4.4:1 under white).
-     The hover goes lighter still — a deeper red would fall to ~2:1. */
-  --accent: #d4736c;
-  --accent-hover: #dc7d78; /* 6:1 */
-  --accent-fill: #bd4d48; /* white on it 4.9:1; 3.6:1 against the paper */
-  --warn: #e8a13c; /* 7.9:1 on dark paper, 6.8:1 on the dark field */
-  --logo-accent: #c4544f;
-  --shadow-card: 0 8px 24px rgba(0, 0, 0, 0.35);
+     link (6:1 on this ground) is too light to carry white text. The hover
+     goes lighter still — a deeper red would fall to ~2:1. */
+  --accent: #d4836f;
+  --accent-hover: #e09a88;
+  --accent-fill: #bd4d48; /* white on it 4.9:1 */
+  --mark: rgba(212, 131, 111, 0.22);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --pop: 0 14px 40px rgba(0, 0, 0, 0.5);
+  --scrim: rgba(0, 0, 0, 0.5);
+  --warn: #e8a13c; /* 7.9:1 on dark paper */
+  --wt-head: 650;
+  --wt-body: 560;
+  --wt-light: 420;
 }
 
 @theme inline {
-  --color-paper: var(--paper);
-  --color-field: var(--field);
+  --color-paper: var(--bg);
+  --color-surf: var(--surf);
+  --color-raised: var(--raised);
   --color-ink: var(--ink);
-  --color-ink-soft: var(--ink-soft);
-  --color-ink-mute: var(--ink-mute);
-  --color-ink-zh: var(--ink-zh);
-  --color-rule: var(--rule);
-  --color-chip: var(--chip);
-  --color-wash: var(--wash);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-ink-4: var(--ink-4);
+  --color-line: var(--line);
+  --color-line-2: var(--line-2);
+  --color-zh: var(--zh);
   --color-accent: var(--accent);
   --color-accent-hover: var(--accent-hover);
   --color-accent-fill: var(--accent-fill);
+  --color-mark: var(--mark);
   --color-warn: var(--warn);
+  /* Pre-ADR 0057 names, until every page has moved to the ones above. */
+  --color-field: var(--raised);
+  --color-ink-soft: var(--ink-2);
+  --color-ink-mute: var(--ink-3);
+  --color-ink-zh: var(--zh);
+  --color-rule: var(--line-2);
+  --color-chip: var(--surf);
+  --color-wash: var(--surf);
 }
 
 @theme {
@@ -409,14 +458,14 @@ html[data-page="reader"][data-paired][data-reader-mode="both"] {
     cursor: pointer;
     padding: 0;
   }
-  .paper-dot[data-value="cream"] {
-    background: #f4efe4;
-  }
   .paper-dot[data-value="white"] {
-    background: #fbfaf7;
+    background: #ffffff;
+  }
+  .paper-dot[data-value="cream"] {
+    background: #f1eadb;
   }
   .paper-dot[data-value="dark"] {
-    background: #1c1a17;
+    background: #1e1b16;
   }
   .paper-dot[aria-checked="true"] {
     border-color: var(--accent);
@@ -483,7 +532,7 @@ html[data-page="reader"][data-paired][data-reader-mode="both"] {
 
 /* Typography's 800/700 headings are too heavy for a reading serif. */
 .prose :where(h1, h2) {
-  font-weight: 600;
+  font-weight: var(--wt-head);
 }
 
 /* Typography styles h1-h4 only, so h5/h6 inherited body size and weight and
