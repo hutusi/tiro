@@ -32,6 +32,6 @@ export function getStaticPaths() {
 const { sites, current, total } = Astro.props;
 ---
 
-<Base title={`${STRINGS.sites.title} · ${pageTitle(current)}`}>
+<Base title={`${STRINGS.sites.title} · ${pageTitle(current)}`} width="grid">
   <SitesGallery sites={sites} current={current} total={total} />
 </Base>

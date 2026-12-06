@@ -9,6 +9,10 @@ import { STRINGS } from "../../lib/strings.ts";
 const sites = getSites();
 ---
 
-<Base title={STRINGS.sites.title} description={STRINGS.sites.tagline}>
+<Base
+  title={STRINGS.sites.title}
+  description={STRINGS.sites.tagline}
+  width="grid"
+>
   <SitesGallery sites={slicePage(sites, 1)} current={1} total={sites.length} />
 </Base>

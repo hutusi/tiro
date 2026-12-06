@@ -1,12 +1,11 @@
 ---
 /**
- * One collection in the gallery: its cover, then its title, description and a
- * meta line. The whole card is the link — there is nothing else on it to
- * click, so no stretched pseudo-element is needed the way `ArticleItem` needs
- * one.
+ * One collection in the gallery, as the design draws it (ADR 0057): its
+ * cover, then its title — Favorites marked with the two bars, as the one
+ * every vault has — its description in the owner's hand, and a meta line.
  */
 import { type Collection, collectionUrl } from "../lib/collections.ts";
-import { memberCountLabel, dateLabel, STRINGS } from "../lib/strings.ts";
+import { dateLabel, memberCountLabel, STRINGS } from "../lib/strings.ts";
 import CollectionCover from "./CollectionCover.astro";
 
 interface Props {
@@ -14,130 +13,120 @@ interface Props {
 }
 const { collection } = Astro.props;
 const t = STRINGS.collections;
+const href = collectionUrl(collection.id);
 ---
 
 <li class="card">
-  <a href={collectionUrl(collection.id)} class="card-link">
-    <div class="art">
-      <CollectionCover
-        images={collection.coverImages}
-        title={collection.title}
-      />
-    </div>
-    <div class="text">
-      <h2 class="title">{collection.title}</h2>
+  <div class="art">
+    <CollectionCover images={collection.coverImages} title={collection.title} />
+  </div>
+  <div class="text">
+    <h2 class="title">
       {
-        collection.description !== null && (
-          <p class="desc">{collection.description}</p>
+        collection.id === "favorites" && (
+          <span class="logo-bars logo-bars--card" aria-hidden="true">
+            <i />
+            <i />
+          </span>
         )
       }
-      <p class="meta">
-        <span>
-          {
-            memberCountLabel(
-              collection.articles.length,
-              collection.sites.length,
-            )
-          }
-        </span>
-        {
-          collection.updatedAt !== null && (
+      <a href={href}>{collection.title}</a>
+    </h2>
+    {
+      collection.description !== null && (
+        <p class="desc">{collection.description}</p>
+      )
+    }
+    <p class="meta">
+      <span>
+        {memberCountLabel(collection.articles.length, collection.sites.length)}
+      </span>
+      {
+        collection.updatedAt !== null && (
+          <span>
+            {t.updated}{" "}
             <time datetime={collection.updatedAt}>
-              {t.updated} {dateLabel(collection.updatedAt)}
+              {dateLabel(collection.updatedAt)}
             </time>
-          )
-        }
-      </p>
-    </div>
-  </a>
+          </span>
+        )
+      }
+    </p>
+  </div>
 </li>
 
 <style>
-  /* Raw tokens (--rule, --accent…), never --color-*: `@theme inline`
-     substitutes those away at build time. Border, lift and shadow match the
-     library's cards view, so the two galleries read as one family. */
   .card {
-    border: 1px solid var(--rule);
-    border-radius: 10px;
-    background: var(--field);
-    overflow: hidden;
-    transition:
-      transform 0.18s ease,
-      box-shadow 0.18s ease,
-      border-color 0.18s;
-  }
-  .card:hover,
-  .card:focus-within {
-    border-color: var(--ink-mute);
-    transform: translateY(-2px);
-    box-shadow: var(--shadow-card);
-  }
-  .card-link {
+    position: relative;
     display: flex;
     flex-direction: column;
-    height: 100%;
-    color: inherit;
-    text-decoration: none;
-  }
-  .card-link:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: -2px;
-    border-radius: 10px;
+    gap: 14px;
+    min-width: 0;
   }
   .art {
-    border-bottom: 1px solid var(--rule);
-  }
-  /* The cover's images live in the child's scope, so reaching them takes
-     :global — anchored under this card so it cannot leak. */
-  .card:hover .art :global(img) {
-    transform: scale(1.03);
+    --cover-ratio: 16 / 9;
+    --cover-max-height: 200px;
+    border-radius: 10px;
+    overflow: hidden;
   }
   .text {
     display: flex;
-    flex: 1;
     flex-direction: column;
-    gap: 8px;
-    padding: 16px 18px 14px;
+    gap: 6px;
+    padding: 0 2px;
   }
   .title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     margin: 0;
-    font-size: 19px;
-    font-weight: 500;
+    font-family: var(--font-serif);
+    font-size: 20px;
     line-height: 1.3;
-    letter-spacing: -0.005em;
-    text-wrap: pretty;
+    font-weight: var(--wt-head);
   }
-  .card:hover .title {
-    color: var(--accent);
+  .title a {
+    color: var(--ink);
+    text-decoration: none;
+  }
+  /* The whole card is the link. */
+  .title a::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  .card:hover .title a {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+  .logo-bars--card {
+    gap: 2px;
+    align-self: center;
+  }
+  .logo-bars--card > i {
+    width: 3px;
+    height: 13px;
+    border-radius: 0;
   }
   .desc {
     margin: 0;
-    font-size: 13.5px;
+    font-family: var(--font-note);
+    font-size: 15px;
     line-height: 1.7;
-    color: var(--ink-soft);
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
+    color: var(--ink);
   }
   .meta {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px;
-    margin: auto 0 0;
-    padding-top: 6px;
+    gap: 6px;
+    margin: 0;
     font-family: var(--font-ui);
-    font-size: 12px;
-    color: var(--ink-mute);
+    font-size: 12.5px;
+    color: var(--ink-3);
   }
-  .meta time::before {
-    content: "· ";
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .card,
-    .card:hover .art :global(img) {
-      transition: none;
-      transform: none;
-    }
+  .meta > * + *::before {
+    content: "·";
+    margin-right: 6px;
   }
 </style>

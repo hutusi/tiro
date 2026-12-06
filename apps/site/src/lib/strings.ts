@@ -108,6 +108,10 @@ export const STRINGS = {
     memberOf: "收录于",
     /** Before a collection card's last-updated date. */
     updated: "更新于",
+    subtitle: "按主题收拢的文章，像一张张书单",
+    back: "← 合集",
+    /** Over a collection's own prose: the owner's words about the list. */
+    curatorNote: "策展人笔记",
   },
   /** Saved sites (ADR 0055): pages kept for what they do, not what they say. */
   sites: {
@@ -198,6 +202,13 @@ export function dayLabel(iso: string, now: Date = new Date()): string {
   return `${dateLabel(iso, now)} · 星期${weekday}`;
 }
 
+/** Does the text hold any Chinese (or other CJK ideograph)? Italic is for
+ * Latin: a browser slants a CJK face it has no italic for, which reads as a
+ * mistake rather than emphasis. */
+export function hasCjk(text: string): boolean {
+  return /[\u3400-\u9fff\uf900-\ufaff\u3000-\u303f\uff00-\uffef]/u.test(text);
+}
+
 export function minutesLabel(minutes: number): string {
   return `${minutes} 分钟`;
 }
@@ -217,14 +228,6 @@ export function memberCountLabel(articles: number, sites: number): string {
   return articles === 0
     ? siteLabel
     : `${articleCountLabel(articles)} · ${siteLabel}`;
-}
-
-export function sitesPageNote(
-  current: number,
-  last: number,
-  total: number,
-): string {
-  return `第 ${current} / ${last} 页 · 共 ${total} 个网站`;
 }
 
 export function resultsLabel(count: number): string {
