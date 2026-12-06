@@ -16,6 +16,8 @@ import {
   collectionsOf,
   tiroPagePayload,
 } from "../../lib/collections.ts";
+import { tileSrc } from "../../lib/asset-manifest.ts";
+import { leadImage } from "../../lib/covers.ts";
 import { installImageFallback } from "../../lib/image-fallback.ts";
 import { shortPathForSlug } from "../../lib/short-links.ts";
 import { sourceLabel } from "../../lib/source-label.ts";
@@ -123,6 +125,11 @@ const { newer, older } = neighbors(
   (other) => other.slug === article.slug,
 );
 const hasSummaryOrig = paired && meta.summaryOrig !== null;
+// What a search result draws its row from (ADR 0057), beside the title and
+// domain the title block already declares. In attributes, read by the
+// `key[attr]` form, so none of it joins the indexed text and a comma in a tag
+// cannot split a value.
+const searchThumb = tileSrc(leadImage(article));
 // Over the original's column side by side, in the language's own name.
 const originalLabel = languageLabel(frontmatter.lang);
 const tagLinks = await Promise.all(
@@ -244,6 +251,28 @@ const tagLinks = await Promise.all(
       <div class="progress" aria-hidden="true"></div>
     </div>
 
+    <span
+      hidden
+      data-pagefind-meta="minutes[data-value]"
+      data-value={minutesLabel(meta.minutes)}></span>
+    {
+      searchThumb !== null && (
+        <span
+          hidden
+          data-pagefind-meta="thumb[data-value]"
+          data-value={searchThumb}
+        />
+      )
+    }
+    {
+      (frontmatter.tags ?? []).length > 0 && (
+        <span
+          hidden
+          data-pagefind-meta="tags[data-value]"
+          data-value={(frontmatter.tags ?? []).join(" · ")}
+        />
+      )
+    }
     <header class="head">
       <p class="meta">
         {

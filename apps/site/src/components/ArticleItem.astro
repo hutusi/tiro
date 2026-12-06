@@ -17,7 +17,7 @@ import {
   categoryUrl,
   tagUrl,
 } from "../lib/articles.ts";
-import { servedCopy, servedThumb } from "../lib/asset-manifest.ts";
+import { tileSrc } from "../lib/asset-manifest.ts";
 import { leadImage } from "../lib/covers.ts";
 import { previewSrc, type Site, siteUrl } from "../lib/sites.ts";
 import { dateLabel, minutesLabel, STRINGS } from "../lib/strings.ts";
@@ -62,13 +62,6 @@ interface Row {
   picture: string | null;
 }
 
-/** The smallest picture that fills the tile: the 144px thumbnail a build cuts
- * for a lead image, else its resized copy, else the original (dev, tests). */
-function tilePicture(src: string | null): string | null {
-  if (src === null) return null;
-  return servedThumb(src) ?? servedCopy(src)?.src ?? src;
-}
-
 let row: Row;
 if (article !== undefined) {
   const meta = articleMeta(article);
@@ -85,7 +78,7 @@ if (article !== undefined) {
       translated: null,
     }[meta.status],
     minutes: minutesLabel(meta.minutes),
-    picture: number === undefined ? tilePicture(leadImage(article)) : null,
+    picture: number === undefined ? tileSrc(leadImage(article)) : null,
   };
 } else {
   row = {
@@ -98,7 +91,7 @@ if (article !== undefined) {
     note: site.frontmatter.note,
     status: STRINGS.sites.badge,
     minutes: null,
-    picture: number === undefined ? tilePicture(previewSrc(site)) : null,
+    picture: number === undefined ? tileSrc(previewSrc(site)) : null,
   };
 }
 const { fm } = row;

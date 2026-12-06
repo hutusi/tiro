@@ -127,3 +127,11 @@ export function servedThumb(src: string): string | null {
   if (key === null || !manifest().has(thumbKey(key))) return null;
   return `${src}.thumb.webp`;
 }
+
+/** The smallest picture that fills a list row's 48px tile: the thumbnail a
+ * build cuts for a lead image, else its resized copy, else the original
+ * (dev, tests). */
+export function tileSrc(src: string | null): string | null {
+  if (src === null) return null;
+  return servedThumb(src) ?? servedCopy(src)?.src ?? src;
+}

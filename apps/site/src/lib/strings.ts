@@ -146,9 +146,15 @@ export const STRINGS = {
   },
   status: { pending: "待处理", zhOriginal: "中文原文", untranslated: "未翻译" },
   search: {
-    title: "搜索与标签",
-    placeholder: "搜索标题、正文、标签…",
+    title: "搜索",
+    placeholder: "搜索标题、正文、标签……",
+    clear: "清除",
     tags: "标签",
+    /** With nothing typed: the most used, as somewhere to start. */
+    popularTags: "常用标签",
+    articles: "文章 · 按相关度",
+    noResults: "没有找到相关的文章。",
+    hint: "在标题、正文、摘要与标签中查找；以 # 开头只搜标签。",
     more: "显示更多",
     /** `{n}` is the number of matches not yet shown. */
     remaining: "还有 {n} 篇",
@@ -156,6 +162,7 @@ export const STRINGS = {
     devNotice: "搜索索引在构建后生成，开发模式下不可用。",
     unavailable: "搜索暂时不可用，请稍后刷新页面重试。",
   },
+
   categories: { title: "分类" },
   /** The tag index (ADR 0057). */
   tags: {
@@ -243,8 +250,4 @@ export function memberCountLabel(articles: number, sites: number): string {
 
 export function resultsLabel(count: number): string {
   return `${count} 篇结果`;
-}
-
-export function allTagsLabel(count: number): string {
-  return `全部 ${count} 个标签`;
 }

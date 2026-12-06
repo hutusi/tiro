@@ -14,7 +14,7 @@
 import CollectionCover from "../../components/CollectionCover.astro";
 import Base from "../../layouts/Base.astro";
 import { categoryPageUrl, tagPageUrl } from "../../lib/articles.ts";
-import { servedCopy } from "../../lib/asset-manifest.ts";
+import { servedCopy, tileSrc } from "../../lib/asset-manifest.ts";
 import {
   collectionUrl,
   collectionsOf,
@@ -48,6 +48,8 @@ const { frontmatter: fm } = site;
 const t = STRINGS.sites;
 const href = siteHref(site);
 const preview = previewSrc(site);
+// A search result's tile (ADR 0057).
+const searchThumb = tileSrc(preview);
 const copy = preview === null ? null : servedCopy(preview);
 const shot =
   preview === null
@@ -87,6 +89,15 @@ const processed = fm.tiro.processed_at !== undefined;
     data-pagefind-body={unlisted ? undefined : true}
     data-pagefind-meta="kind:site"
   >
+    {
+      searchThumb !== null && (
+        <span
+          hidden
+          data-pagefind-meta="thumb[data-value]"
+          data-value={searchThumb}
+        />
+      )
+    }
     <p class="crumbs" data-pagefind-ignore>
       <a href="/sites/">← {t.title}</a>
     </p>
