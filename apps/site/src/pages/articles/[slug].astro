@@ -7,6 +7,7 @@ import {
   articleUrl,
   categoryPageUrl,
   getAllArticles,
+  getArticles,
   shortLinks,
   tagPageUrl,
 } from "../../lib/articles.ts";
@@ -18,7 +19,12 @@ import {
 import { installImageFallback } from "../../lib/image-fallback.ts";
 import { shortPathForSlug } from "../../lib/short-links.ts";
 import { sourceLabel } from "../../lib/source-label.ts";
-import { buildReaderView, skipsLiftedH1 } from "../../lib/reader.ts";
+import {
+  buildReaderView,
+  languageLabel,
+  neighbors,
+  skipsLiftedH1,
+} from "../../lib/reader.ts";
 import { dateLabel, minutesLabel, STRINGS } from "../../lib/strings.ts";
 import { isUnlisted } from "../../lib/visibility.ts";
 
@@ -109,6 +115,16 @@ const categoryHref =
   frontmatter.category === undefined
     ? null
     : await categoryPageUrl(frontmatter.category);
+// Either side of this article in the library, newest first. Only the listed
+// ones, so an unlisted article — absent from that list — leads nowhere, and
+// no listed one ever leads to it.
+const { newer, older } = neighbors(
+  await getArticles(),
+  (other) => other.slug === article.slug,
+);
+const hasSummaryOrig = paired && meta.summaryOrig !== null;
+// Over the original's column side by side, in the language's own name.
+const originalLabel = languageLabel(frontmatter.lang);
 const tagLinks = await Promise.all(
   (frontmatter.tags ?? []).map(async (tag) => ({
     tag,
@@ -143,195 +159,214 @@ const tagLinks = await Promise.all(
     class="reader"
     data-paired={paired ? "" : undefined}
     data-zh-title={hasZhTitle ? "" : undefined}
+    data-summary-orig={hasSummaryOrig ? "" : undefined}
     data-thread={thread ? "" : undefined}
   >
     <div class="toolbar" data-pagefind-ignore>
-      <a href="/" class="back">{t.back}</a>
-      {
-        view.kind === "paired" && (
-          <Fragment>
-            <span class="divider" aria-hidden="true" />
+      <div class="toolbar-row">
+        <div class="tool-start">
+          <a href="/" class="back" aria-label={t.backLabel}>
+            <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M15 5 L8 12 L15 19"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"></path>
+            </svg>
+            <span class="back-label">{t.back}</span>
+          </a>
+          <span class="logo-bars logo-bars--toolbar" aria-hidden="true"
+            ><i></i><i></i></span
+          >
+        </div>
+        {
+          view.kind === "paired" && (
             <div
               id="view-toggle"
-              class="segmented segmented--md"
+              class="seg"
               role="group"
               aria-label={t.layoutLabel}
             >
               <button type="button" data-view="both" aria-pressed="false">
                 {t.sideBySide}
               </button>
+              <button type="button" data-view="original" aria-pressed="false">
+                {t.original}
+              </button>
               <button
                 type="button"
                 data-view="translation"
                 aria-pressed="false"
-                lang="zh-CN"
               >
                 {t.translation}
               </button>
-              <button type="button" data-view="original" aria-pressed="false">
-                {t.original}
-              </button>
             </div>
-          </Fragment>
-        )
-      }
-      <span class="divider" aria-hidden="true"></span>
-      <FontSteps />
-      <div
-        class="share"
-        data-share-url={shareUrl}
-        data-share-title={shareTitle}
-      >
-        <button type="button" class="chip" data-share hidden>{t.share}</button>
-        <button
-          type="button"
-          class="chip"
-          data-copy
-          data-idle={t.copyLink}
-          data-done={t.copied}
-          data-failed={t.copyFailed}
-          aria-live="polite">{t.copyLink}</button
-        >
+          )
+        }
+        <div class="tool-end">
+          <FontSteps />
+          <div
+            class="share"
+            data-share-url={shareUrl}
+            data-share-title={shareTitle}
+          >
+            <button type="button" class="tool" data-share hidden
+              >{t.share}</button
+            >
+            <button
+              type="button"
+              class="tool"
+              data-copy
+              data-idle={t.copyLink}
+              data-done={t.copied}
+              data-failed={t.copyFailed}
+              aria-live="polite">{t.copyLink}</button
+            >
+            {
+              source.href !== null && (
+                <a
+                  class="tool"
+                  href={source.href}
+                  target="_blank"
+                  rel="noopener"
+                  aria-label={`${t.openSource}：${source.name}`}
+                  title={source.name}
+                >
+                  {t.openSourceShort} ↗
+                </a>
+              )
+            }
+          </div>
+        </div>
+      </div>
+      <div class="progress" aria-hidden="true"></div>
+    </div>
+
+    <header class="head">
+      <p class="meta">
         {
           source.href !== null ? (
             <a
-              class="chip source"
               href={source.href}
-              target="_blank"
               rel="noopener"
-              aria-label={`${t.openSource}：${source.name}`}
-              title={source.name}
+              target="_blank"
+              data-pagefind-meta="domain"
             >
-              <span class="source-name">{source.name}</span>
-              <span aria-hidden="true">↗</span>
+              {source.name}
             </a>
           ) : (
-            /* No arrow and no anchor: there is nothing to open, and a chip
-               that looks like a link and does nothing is worse than a label. */
-            <span class="chip source" title={source.name}>
-              <span class="source-name">{source.name}</span>
-            </span>
+            <span data-pagefind-meta="domain">{source.name}</span>
           )
         }
-      </div>
-    </div>
-
-    <header class="head measure">
-      <div class="titles">
-        <div class="orig">
-          <p class="meta">
-            {
-              source.href !== null ? (
-                <a
-                  href={source.href}
-                  rel="noopener"
-                  target="_blank"
-                  data-pagefind-meta="domain"
-                >
-                  {source.name}
-                </a>
-              ) : (
-                <span data-pagefind-meta="domain">{source.name}</span>
-              )
-            }
-            {
-              frontmatter.author !== undefined && (
-                <Fragment>
-                  <span aria-hidden="true">·</span>
-                  <span>{frontmatter.author}</span>
-                </Fragment>
-              )
-            }
-            <span aria-hidden="true">·</span>
-            <span>{minutesLabel(meta.minutes)}</span>
-            {unlisted && <span class="pill">{t.unlisted}</span>}
-          </p>
-          <h1 data-pagefind-meta="title">
-            {titleAnchors.map((id) => <span id={id} />)}{frontmatter.title}
-          </h1>
-          <time
-            hidden
-            datetime={frontmatter.clipped_at}
-            data-pagefind-meta="date">{date}</time
+        {frontmatter.author !== undefined && <span>{frontmatter.author}</span>}
+        <span>{minutesLabel(meta.minutes)}</span>
+        <span>
+          {t.savedOn}
+          <time datetime={frontmatter.clipped_at} data-pagefind-meta="date"
+            >{date}</time
           >
-          {
-            meta.summaryOrig !== null && (
-              <p class="lead lead-orig" lang={frontmatter.lang}>
-                <span class="lead-label">{t.summaryOriginal}</span>
-                {meta.summaryOrig}
-              </p>
-            )
-          }
-        </div>
-        {
-          (hasZhTitle || frontmatter.summary !== undefined) && (
-            <div class="zh" lang="zh-CN">
-              {hasZhTitle && (
-                <h1 class="title-zh" data-pagefind-meta="title_zh">
-                  {titleZhAnchors.map((id) => (
-                    <span id={id} />
-                  ))}
-                  {meta.titleZh}
-                </h1>
-              )}
-              {frontmatter.summary !== undefined && (
-                <p class="lead">
-                  <span class="lead-label">{t.summary}</span>
-                  {frontmatter.summary}
-                </p>
-              )}
-            </div>
-          )
-        }
-      </div>
+        </span>
+        {unlisted && <span class="unlisted">{t.unlisted}</span>}
+      </p>
+      <h1 class="title-orig" data-pagefind-meta="title">
+        {titleAnchors.map((id) => <span id={id} />)}{frontmatter.title}
+      </h1>
       {
-        (frontmatter.category !== undefined ||
-          (frontmatter.tags ?? []).length > 0 ||
-          memberCollections.length > 0) && (
-          <p class="terms">
-            {memberCollections.length > 0 && (
-              <Fragment>
-                <span>{STRINGS.collections.memberOf}</span>
-                {memberCollections.map((collection) => (
-                  <a
-                    href={collectionUrl(collection.id)}
-                    class="pill collection"
-                    data-pagefind-meta={`collection:${collection.id}`}
-                  >
-                    {collection.title}
-                  </a>
-                ))}
-              </Fragment>
-            )}
-            {frontmatter.category !== undefined &&
-              (categoryHref === null ? (
-                <span
-                  class="pill"
-                  data-pagefind-meta={`category:${frontmatter.category}`}
-                >
-                  {frontmatter.category}
-                </span>
-              ) : (
-                <a
-                  href={categoryHref}
-                  class="pill"
-                  data-pagefind-meta={`category:${frontmatter.category}`}
-                >
-                  {frontmatter.category}
-                </a>
-              ))}
-            {tagLinks.map(({ tag, href }) =>
-              href === null ? <span>#{tag}</span> : <a href={href}>#{tag}</a>,
-            )}
-          </p>
+        hasZhTitle && (
+          <h1 class="title-zh" lang="zh-CN" data-pagefind-meta="title_zh">
+            {titleZhAnchors.map((id) => (
+              <span id={id} />
+            ))}
+            {meta.titleZh}
+          </h1>
         )
       }
-      <hr class="title-rule" />
     </header>
+
+    {
+      (frontmatter.summary !== undefined ||
+        meta.summaryOrig !== null ||
+        frontmatter.category !== undefined ||
+        tagLinks.length > 0 ||
+        memberCollections.length > 0) && (
+        <section class="digest" aria-label={t.summary}>
+          {frontmatter.summary !== undefined && (
+            <div class="sum sum-zh" lang="zh-CN">
+              <p class="sum-label">{t.summary}</p>
+              <p class="sum-text">{frontmatter.summary}</p>
+            </div>
+          )}
+          {hasSummaryOrig && (
+            <div class="sum sum-orig" lang={frontmatter.lang}>
+              <p class="sum-label">{t.summaryOriginal}</p>
+              <p class="sum-text">{meta.summaryOrig}</p>
+            </div>
+          )}
+          {(frontmatter.category !== undefined ||
+            tagLinks.length > 0 ||
+            memberCollections.length > 0) && (
+            <p class="terms">
+              {frontmatter.category !== undefined &&
+                (categoryHref === null ? (
+                  <span
+                    class="category"
+                    data-pagefind-meta={`category:${frontmatter.category}`}
+                  >
+                    {frontmatter.category}
+                  </span>
+                ) : (
+                  <a
+                    href={categoryHref}
+                    class="category"
+                    data-pagefind-meta={`category:${frontmatter.category}`}
+                  >
+                    {frontmatter.category}
+                  </a>
+                ))}
+              {tagLinks.length > 0 && (
+                <span class="tags">
+                  {tagLinks.map(({ tag, href }, i) => (
+                    <Fragment>
+                      {i > 0 && <span aria-hidden="true">·</span>}
+                      {href === null ? (
+                        <span>{tag}</span>
+                      ) : (
+                        <a href={href}>{tag}</a>
+                      )}
+                    </Fragment>
+                  ))}
+                </span>
+              )}
+              {memberCollections.length > 0 && (
+                <span class="collections">
+                  <span>{STRINGS.collections.memberOf}</span>
+                  {memberCollections.map((collection) => (
+                    <a
+                      href={collectionUrl(collection.id)}
+                      data-pagefind-meta={`collection:${collection.id}`}
+                    >
+                      {collection.title}
+                    </a>
+                  ))}
+                </span>
+              )}
+            </p>
+          )}
+        </section>
+      )
+    }
+
+    <div class="bars" aria-hidden="true"><i></i><i></i></div>
 
     {
       view.kind === "paired" && (
         <div id="reader" class="measure">
+          <div class="reader-row columns" aria-hidden="true">
+            <p>{originalLabel}</p>
+            <p>{t.translationColumn}</p>
+          </div>
           {rows.map((row) => (
             <div class="reader-row">
               <div
@@ -385,7 +420,7 @@ const tagLinks = await Promise.all(
       )
     }
 
-    <p class="end-note measure" data-pagefind-ignore>
+    <p class="end-note" data-pagefind-ignore>
       {t.clippedAt}
       <time datetime={frontmatter.clipped_at}>{date}</time>
       <span aria-hidden="true">·</span>
@@ -408,269 +443,377 @@ const tagLinks = await Promise.all(
         )
       }
     </p>
+
+    <div class="bars" aria-hidden="true"><i></i><i></i></div>
+
+    {
+      (newer !== null || older !== null) && (
+        <nav
+          class="neighbors"
+          aria-label={t.neighborsLabel}
+          data-pagefind-ignore
+        >
+          {newer !== null ? (
+            <a href={articleUrl(newer)} rel="prev">
+              <span class="neighbor-dir">{t.newer}</span>
+              <span class="neighbor-title">{newer.frontmatter.title}</span>
+            </a>
+          ) : (
+            <span />
+          )}
+          {older !== null && (
+            <a href={articleUrl(older)} rel="next" class="older">
+              <span class="neighbor-dir">{t.older}</span>
+              <span class="neighbor-title">{older.frontmatter.title}</span>
+            </a>
+          )}
+        </nav>
+      )
+    }
   </article>
 </Base>
 
 <style>
-  /* Raw tokens (--paper/--accent…), never --color-*: `@theme inline`
+  /* Raw tokens (--bg/--accent…), never --color-*: `@theme inline`
      substitutes those away at build time. */
   .reader {
-    --size: var(--reader-size, 19px);
+    --size: var(--reader-size, 18.5px);
+    padding-bottom: 120px;
   }
 
   /* Chrome, so it spans the viewport at a fixed gutter rather than following
      the text: it must not move when the reading mode changes the measure. */
   .toolbar {
     position: sticky;
-    /* The site header is not sticky on an article, so this is the top. */
+    /* An article has no sidebar or bar of the site's, so this is the top. */
     top: 0;
     z-index: 10;
+    border-bottom: 1px solid var(--line);
+    background: var(--bg);
+    font-family: var(--font-ui);
+  }
+  .toolbar-row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 10px 16px;
-    padding: 10px var(--gutter);
-    border-bottom: 1px solid var(--rule);
-    background: var(--paper);
-    font-family: var(--font-ui);
-    font-size: 13px;
+    justify-content: space-between;
+    gap: 12px 24px;
+    padding: 10px clamp(16px, 4vw, 40px);
+  }
+  .tool-start,
+  .tool-end,
+  .share {
+    display: flex;
+    align-items: center;
+  }
+  .tool-start {
+    gap: 14px;
+  }
+  .tool-end {
+    gap: 4px;
   }
   .back {
-    color: var(--ink-mute);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    font-size: 14px;
+    color: var(--ink-2);
     text-decoration: none;
-    white-space: nowrap;
   }
   .back:hover {
     color: var(--ink);
   }
-  .divider {
-    width: 1px;
-    height: 18px;
-    background: var(--rule);
+  .logo-bars--toolbar {
+    gap: 2px;
+    align-self: center;
   }
-  /* The toolbar is left-packed; this group is the only thing that sits right.
-     It wraps onto its own line on a narrow screen, where `auto` collapses. */
-  .share {
+  .logo-bars--toolbar > i {
+    width: 4px;
+    height: 13px;
+    border-radius: 0;
+  }
+  /* The segmented control, from the design: a tinted track, the chosen
+     segment raised out of it. */
+  .seg {
+    display: flex;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 9px;
+    background: var(--surf);
+  }
+  .seg button {
+    min-height: 36px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--ink-2);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .seg button:hover {
+    color: var(--ink);
+  }
+  .seg button[aria-pressed="true"] {
+    background: var(--raised);
+    color: var(--ink);
+    box-shadow: var(--shadow);
+  }
+  .tool {
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin-left: auto;
+    min-height: 44px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--ink-2);
+    font: inherit;
+    font-size: 13.5px;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
   }
-  /* A phone's browser already carries a share control in its own chrome, and
-     the source link is in the title block and the end-note besides — so on a
-     small screen the page is repeating what is a tap away and paying a whole
-     row of sticky toolbar for it. Hidden, the bar goes from two rows to one:
-     90px to 51px, on the screens with the least room.
-     What is genuinely lost is the short link, which is the one thing these
-     buttons carry that the browser's share cannot: it sends whatever is in the
-     address bar, which is the long URL. Accepted — on a phone you reach for
-     the browser's share anyway.
-     The breakpoint is measured rather than picked: 688px is where these
-     controls stop wrapping. It tracks their combined width, so re-measure if
-     a label changes. Hiding them at the `40rem` step instead would leave
-     640-688px wrapping for no benefit.
-     688 is the worst case, which is the one a media query has to take: where
-     the browser has no share sheet the script hides 分享, and the rest fit from
-     640px — but CSS cannot know that, and hiding slightly early is better than
-     wrapping. */
-  /* Exclusive: 688px is where they fit, so they must show there, not hide. */
+  .tool:hover {
+    color: var(--ink);
+  }
+  .tool[hidden] {
+    display: none;
+  }
+  /* A phone's browser already carries share and the address in its own
+     chrome, and the source link is in the title block and the end-note
+     besides — so on a small screen these would repeat what is a tap away and
+     cost the bar a second row. What is lost is the short link; accepted. */
   @media (width < 43rem) {
-    .share {
+    .share,
+    .back-label {
       display: none;
     }
   }
-  /* `.chip` is `display: inline-flex`, which beats the `hidden` attribute — the
-     share button would show on every desktop without this. */
-  .share .chip[hidden] {
-    display: none;
+  /* How far through the page the reader is: a line in the accent along the
+     toolbar's foot, drawn by the script at the end of the page. */
+  .progress {
+    position: absolute;
+    left: 0;
+    bottom: -1px;
+    width: 100%;
+    height: 2px;
+    background: var(--accent);
+    transform: scaleX(var(--progress, 0));
+    transform-origin: left;
   }
-  .share .source {
-    color: var(--ink-mute);
-  }
-  /* Between the width where the share controls appear and the width where the
-     bar has room to spare, a long domain pushes them onto a second row — 28 of
-     the vault's 102 articles have one over 17 characters, too many to call an
-     edge case. Measured: uncapped, the longest in the vault wraps the bar up to
-     780px and fits from 800px. So the cap applies only in that band; above it
-     the domain is shown in full, and below it these controls are hidden
-     anyway. The full value stays in `title` and `aria-label` regardless. */
-  @media (width < 50rem) {
-    .share .source-name {
-      display: inline-block;
-      max-width: 16ch;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      vertical-align: bottom;
-    }
-  }
-  .share .source:hover {
-    color: var(--ink);
-  }
-  /* One reading measure for everything below the toolbar: `--w-reader` for a
-     single column (800px — about 78 Latin or 40 Chinese characters at the
-     default size, and fixed), `--w-reader-wide` when two columns sit side by
-     side (1240 by default, adjustable in Settings). The title block follows the
-     switch along with the body — before, it stayed at the side-by-side width
-     while the body narrowed.
 
-     Every rule below that reads the mode does so as
+  /* The title block. Every rule below that reads the mode does so as
      `:global(html[data-reader-mode="…"]) .reader[data-paired]`, and both halves
      are load-bearing. The mode is on <html> because it has to be applied before
      first paint (Base.astro) — which means it is set on every page, including
      articles that have no translation at all. `data-paired` is rendered only for
-     a paired view, so it is what stops `原文` from hiding the only Chinese on a
-     single-pane article, and `中文` from hiding the English title above an
+     a paired view, so it is what stops 原文 from hiding the only Chinese on a
+     single-pane article, and 译文 from hiding the English title above an
      English body. Add the guard to any new rule even where it looks redundant. */
   .head {
-    padding-top: 56px;
-    padding-bottom: 8px;
-  }
-  /* Side by side: the original's title, meta and tags over the original pane,
-     the Chinese title and summary over the translation pane. One column
-     otherwise, and the summary follows the tags. */
-  .titles {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 24px 64px;
-  }
-  @media (min-width: 64rem) {
-    :global(html[data-reader-mode="both"]) .reader[data-paired] .titles {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    }
-    /* The Chinese column has no meta row of its own — it was the original's
-       line over again, differing only in how the reading time was phrased — so
-       it is offset by that row's height instead. One rule for both cases: with
-       a Chinese title it puts the title level with the h1, without one it puts
-       the summary there. */
-    :global(html[data-reader-mode="both"]) .reader[data-paired] .zh {
-      padding-top: 32px;
-    }
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 80px clamp(20px, 5vw, 64px) 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    text-align: center;
   }
   .meta {
     display: flex;
     flex-wrap: wrap;
-    gap: 0 8px;
-    margin: 0 0 14px;
-    font-family: var(--font-mono);
-    font-size: 12px;
-    letter-spacing: 0.02em;
-    color: var(--ink-mute);
+    justify-content: center;
+    gap: 6px;
+    margin: 0;
+    font-family: var(--font-ui);
+    font-size: 13px;
+    color: var(--ink-3);
+  }
+  .meta > * + *::before {
+    content: "·";
+    margin-right: 6px;
   }
   .meta a {
     color: inherit;
     text-decoration: none;
   }
   .meta a:hover {
-    color: var(--accent);
+    color: var(--ink);
     text-decoration: underline;
+    text-underline-offset: 3px;
   }
-  .titles h1:not(.title-zh) {
-    margin: 0;
-    font-size: 38px;
-    font-weight: 500;
-    line-height: 1.15;
+  .meta time {
+    margin-left: 0.25em;
+  }
+  .unlisted {
+    color: var(--warn);
+  }
+  .title-orig {
+    margin: 8px 0 0;
+    font-family: var(--font-serif);
+    font-size: clamp(36px, 5vw, 56px);
+    line-height: 1.1;
+    font-weight: var(--wt-head);
     letter-spacing: -0.015em;
-    text-wrap: pretty;
+    text-wrap: balance;
   }
   .title-zh {
-    margin: 0;
+    margin: 4px 0 0;
     font-family: var(--font-zh);
-    font-size: 34px;
-    font-weight: 600;
-    line-height: 1.3;
-    letter-spacing: 0.01em;
-    text-wrap: pretty;
+    font-size: clamp(22px, 2.6vw, 28px);
+    line-height: 1.4;
+    font-weight: var(--wt-head);
+    letter-spacing: 0.04em;
+    color: var(--ink-2);
+    text-wrap: balance;
   }
-  @media (max-width: 39.99rem) {
-    .titles h1:not(.title-zh) {
-      font-size: 30px;
-    }
+  /* Only the Chinese title, when it is the only title: in 译文 it stands in
+     for the original's and takes its size and ink. */
+  :global(html[data-reader-mode="translation"])
+    .reader[data-paired][data-zh-title]
     .title-zh {
-      font-size: 27px;
+    margin-top: 8px;
+    font-size: clamp(30px, 4.2vw, 46px);
+    line-height: 1.25;
+    letter-spacing: 0.02em;
+    color: var(--ink);
+  }
+
+  /* The head follows the panes: one language at a time means one title and one
+     summary, not both over a single column of text. Each title is an h1 so that
+     each single-language mode has exactly one.
+
+     The 译文 rule also asks for `data-zh-title`: title_zh is optional by design,
+     and hiding the original title without one would leave the page untitled. */
+  :global(html[data-reader-mode="translation"])
+    .reader[data-paired][data-zh-title]
+    .title-orig,
+  :global(html[data-reader-mode="original"]) .reader[data-paired] .title-zh {
+    display: none;
+  }
+
+  /* The summary and the terms, between two rules. */
+  .digest {
+    max-width: 640px;
+    margin: 48px auto 0;
+    padding: 26px 0;
+    border-block: 1px solid var(--line-2);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  @media (max-width: 47.99rem) {
+    .digest {
+      margin-inline: 22px;
     }
   }
-  /* Under both columns rather than inside the original's. The tags describe the
-     article, not the language you are reading it in — and with the title block
-     collapsing by mode, leaving them in the left column made 中文 read
-     meta, tags, title, summary. */
+  .sum {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .sum-label {
+    margin: 0;
+    font-family: var(--font-ui);
+    font-size: 11.5px;
+    letter-spacing: 0.08em;
+    color: var(--ink-3);
+  }
+  .sum-text {
+    margin: 0;
+    font-size: 16px;
+    line-height: 1.95;
+    font-weight: var(--wt-body);
+    color: var(--ink-2);
+    text-align: justify;
+  }
+  .sum-zh .sum-text {
+    font-family: var(--font-zh);
+  }
+  .sum-orig .sum-text {
+    line-height: 1.7;
+    font-weight: var(--wt-light);
+    text-align: start;
+  }
+  /* The original's summary only in 原文, and in place of the Chinese one. */
+  .sum-orig {
+    display: none;
+  }
+  :global(html[data-reader-mode="original"]) .reader[data-paired] .sum-orig {
+    display: flex;
+  }
+  :global(html[data-reader-mode="original"])
+    .reader[data-paired][data-summary-orig]
+    .sum-zh {
+    display: none;
+  }
   .terms {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
-    gap: 6px 12px;
-    margin: 24px 0 0;
+    align-items: baseline;
+    gap: 6px 14px;
+    margin: 0;
     font-family: var(--font-ui);
-    font-size: 13px;
-    color: var(--ink-mute);
+    font-size: 12.5px;
+    color: var(--ink-3);
   }
   .terms a {
     color: inherit;
     text-decoration: none;
   }
   .terms a:hover {
-    color: var(--accent);
+    color: var(--ink);
     text-decoration: underline;
+    text-underline-offset: 3px;
   }
-  .terms .pill {
-    font-size: 11px;
-  }
-  /* Curation, not model output. The tags and the category beside it are
-     written by the pipeline; these are the one thing on the page the owner
-     chose by hand, so they carry the accent and the others do not. */
-  .terms .pill.collection {
+  .terms .category {
     color: var(--accent);
-    border-color: var(--accent);
   }
-  .title-rule {
-    margin: 36px 0 8px;
-    border: 0;
-    border-top: 1px solid var(--rule);
+  .tags,
+  .collections {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0 6px;
   }
-  .lead {
-    margin: 0;
-    font-family: var(--font-zh);
-    font-size: 15px;
-    line-height: 1.8;
-    color: var(--ink-soft);
-  }
-  .title-zh + .lead {
-    margin-top: 14px;
-  }
-  /* The original's half of the pair: the same shape in the reading serif, since
-     the Chinese face is for Chinese. It sits directly under the h1, where its
-     counterpart sits under the Chinese title, so the two start level; the tags
-     move below it, which changes nothing for an article that has no
-     summary_orig. Same 摘要 label on both — the meta row above already repeats
-     itself across the columns rather than labelling one of them. */
-  .lead-orig {
-    margin-top: 14px;
-    font-family: inherit;
-  }
-  /* A label, not the summary's first word — which is how it read while it
-     inherited the lead's serif at the lead's size and differed only in colour.
-     --font-ui is the token for exactly this ("chrome — nav, controls, meta rows,
-     footer, help text… content stays --font-serif" in global.css), and it also
-     sidesteps the case that comment warns about: 摘要 at this size in the
-     reading serif falls back to a hairline Songti. */
-  .lead-label {
-    margin-right: 0.6em;
-    font-family: var(--font-ui);
-    font-size: 12px;
-    letter-spacing: 0.02em;
-    color: var(--ink-mute);
+  /* Curation, not model output: the one thing in this row the owner chose by
+     hand, so it carries the accent. */
+  .collections a {
+    color: var(--accent);
   }
 
+  /* The two-bar mark, set small between the parts of the page. */
+  .bars {
+    display: flex;
+    justify-content: center;
+    gap: 3px;
+    margin: 56px 0 48px;
+  }
+  .bars > i {
+    display: block;
+    width: 4px;
+    height: 14px;
+    background: var(--ink-4);
+  }
+  .bars > i + i {
+    background: var(--accent);
+  }
+
+  /* The body. Its measure is `--w-reader` for one column and
+     `--w-reader-wide` for two (global.css), so everything that follows the
+     text widens and narrows with it. */
   #reader,
   .reader-single {
-    padding-top: 16px;
-    padding-bottom: 64px;
+    padding-block: 0;
   }
   .notice {
     margin: 8px 0 24px;
     font-family: var(--font-ui);
     font-size: 13px;
-    color: var(--ink-mute);
+    color: var(--ink-3);
   }
   /* The colour lives here, not on a `text-*` utility: Astro scopes this rule
      as `.notice[data-astro-cid-…]`, so any single-class utility loses to it. */
@@ -684,20 +827,41 @@ const tagLinks = await Promise.all(
   .reader-row {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 8px 64px;
-    padding: 14px 16px;
-    margin: 0 -16px;
-    border-radius: 8px;
-    transition: background 0.15s;
+    gap: 14px 32px;
+    padding-block: 15px;
   }
-  @media (min-width: 64rem) {
+  .columns {
+    display: none;
+  }
+  @media (min-width: 48rem) {
     :global(html[data-reader-mode="both"]) .reader[data-paired] .reader-row {
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     }
+    /* The translation's rule: a hairline down its side, so the eye knows which
+       column it is in without reading a word. */
     :global(html[data-reader-mode="both"])
       .reader[data-paired]
-      .reader-row:hover {
-      background: var(--wash);
+      .pane-translation {
+      padding-left: 32px;
+      border-left: 1px solid var(--line);
+    }
+    :global(html[data-reader-mode="both"]) .reader[data-paired] .columns {
+      display: grid;
+      padding-block: 0 15px;
+      font-family: var(--font-ui);
+      font-size: 11.5px;
+      letter-spacing: 0.08em;
+      color: var(--ink-3);
+    }
+    :global(html[data-reader-mode="both"]) .reader[data-paired] .columns > p {
+      margin: 0;
+    }
+    :global(html[data-reader-mode="both"])
+      .reader[data-paired]
+      .columns
+      > p
+      + p {
+      padding-left: 33px;
     }
   }
   :global(html[data-reader-mode="original"])
@@ -708,45 +872,26 @@ const tagLinks = await Promise.all(
     .pane-original {
     display: none;
   }
-  /* The head follows the panes: one language at a time means one title and one
-     summary, not both sitting over a single column of text. The meta row and the
-     tags stay in either mode — they are the article's, not one version's — which
-     is why the original's title and summary are hidden one by one instead of by
-     hiding the column that also holds them.
 
-     This is why the Chinese title is an h1 as well. The page had exactly one,
-     the original, and hiding it would leave 中文 with no h1 at all; now each
-     single-language mode has exactly one and side by side has two, which is what
-     a document with two titles is.
-
-     And it is why the 中文 rule also asks for `data-zh-title`. title_zh is
-     optional by design, so a fully translated article can have no Chinese title
-     — the model omitted it, it was rejected as an echo, or the article was
-     processed before the field existed, which is every article in a vault whose
-     backfill has not run. Hiding the original title there would leave the page
-     with no title at all. The original half only steps aside when the other
-     half can stand in its place. */
-  :global(html[data-reader-mode="translation"])
-    .reader[data-paired][data-zh-title]
-    .orig
-    :is(h1, .lead-orig),
-  :global(html[data-reader-mode="original"]) .reader[data-paired] .zh {
-    display: none;
-  }
-
-  /* Body type. The original reads light (Spectral 300) at the chosen size;
-     the translation one px smaller, on its own leading from global.css. */
+  /* Body type, from the design: the original at the chosen size on 1.7, the
+     translation 0.92 of it on 1.95 — Chinese sets larger for its size, and
+     wants the extra leading. */
   .pane-original,
   .reader-single .prose:not([lang="zh-CN"], [lang="zh"]) {
     font-size: var(--size);
-    line-height: 1.62;
-    font-weight: 300;
+    line-height: 1.7;
+    font-weight: var(--wt-light);
+    hyphens: auto;
     text-wrap: pretty;
   }
   .pane-translation,
   .reader-single .prose:is([lang="zh-CN"], [lang="zh"]) {
-    font-size: calc(var(--size) - 1px);
-    text-wrap: pretty;
+    --tw-prose-body: var(--zh);
+    font-family: var(--font-zh);
+    font-size: calc(round(var(--size) * 0.92 * 2, 1px) / 2);
+    line-height: 1.95;
+    font-weight: var(--wt-body);
+    text-align: justify;
   }
 
   /* Per-block prose roots suppress prose's own heading margins — every block is
@@ -770,18 +915,111 @@ const tagLinks = await Promise.all(
     flex-wrap: wrap;
     justify-content: center;
     gap: 0 8px;
-    padding-bottom: 96px;
+    max-width: 760px;
+    margin: 64px auto 0;
+    padding-inline: 22px;
     font-family: var(--font-ui);
     font-size: 13px;
-    color: var(--ink-mute);
+    color: var(--ink-3);
   }
   .end-note a {
     color: inherit;
   }
   .end-note a:hover {
-    color: var(--accent);
+    color: var(--ink);
+  }
+  .end-note + .bars {
+    margin-top: 40px;
+  }
+
+  .neighbors {
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 28px 22px 0;
+    border-top: 1px solid var(--line-2);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 20px;
+  }
+  @media (min-width: 48rem) {
+    .neighbors {
+      padding-inline: 0;
+    }
+  }
+  .neighbors a {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-width: 320px;
+    color: var(--ink);
+    text-decoration: none;
+  }
+  .neighbors a:hover .neighbor-title {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+  .neighbors .older {
+    align-items: flex-end;
+    margin-left: auto;
+    text-align: right;
+  }
+  .neighbor-dir {
+    font-family: var(--font-ui);
+    font-size: 12.5px;
+    color: var(--ink-3);
+  }
+  .neighbor-title {
+    font-family: var(--font-serif);
+    font-size: 17px;
+    line-height: 1.35;
+    font-weight: var(--wt-head);
+  }
+
+  /* Phones: the title block reads from the left, like the text under it. */
+  @media (max-width: 47.99rem) {
+    .head {
+      padding: 36px 22px 0;
+      align-items: flex-start;
+      text-align: left;
+    }
+    .meta {
+      justify-content: flex-start;
+    }
+    .title-orig {
+      font-size: 34px;
+    }
+    .title-zh {
+      font-size: 23px;
+    }
   }
 </style>
+
+<script is:inline>
+  {
+    // The progress line: how far down the page the reader is, as a scale on
+    // one element, written at most once a frame.
+    const toolbar = document.querySelector(".reader .toolbar");
+    if (toolbar !== null) {
+      let queued = false;
+      const draw = () => {
+        queued = false;
+        const room = document.documentElement.scrollHeight - window.innerHeight;
+        const progress = room > 0 ? Math.min(1, window.scrollY / room) : 1;
+        toolbar.style.setProperty("--progress", String(progress));
+      };
+      const queue = () => {
+        if (queued) return;
+        queued = true;
+        requestAnimationFrame(draw);
+      };
+      addEventListener("scroll", queue, { passive: true });
+      addEventListener("resize", queue);
+      draw();
+    }
+  }
+</script>
 
 <script is:inline>
   {

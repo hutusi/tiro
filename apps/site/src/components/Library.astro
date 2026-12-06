@@ -147,7 +147,9 @@ the index that is not an article. */
   {
     sections.map((section) => (
       <section>
-        {section.title !== null && <h2 class="group">{section.title}</h2>}
+        {section.title !== null && (
+          <h2 class:list={["group", { date: byDay }]}>{section.title}</h2>
+        )}
         <ol class="rows">
           {section.members.map((member) =>
             member.kind === "article" ? (

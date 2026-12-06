@@ -38,18 +38,25 @@ export const STRINGS = {
   /** The public repo, linked from the sidebar's foot. */
   github: "GitHub",
   article: {
+    /** The reading modes (ADR 0057): both side by side, the original, the
+     * translation. 译文 rather than 中文, which named a language where the
+     * other two name a version. */
     original: "原文",
-    translation: "中文",
-    sideBySide: "左右对照",
+    translation: "译文",
+    sideBySide: "对照",
     summary: "摘要",
     // The same label on the original's side of the pair, in its own language:
     // 摘要 twice was one word repeated, and the Chinese one sat on an English
     // paragraph. "Summary" rather than "Abstract" because the pipeline writes
     // this after the fact — an abstract is the author's own.
     summaryOriginal: "Summary",
-    back: "← 返回",
+    /** The toolbar's way back, named for where it goes. */
+    back: "文章",
+    backLabel: "返回文章列表",
     layoutLabel: "阅读布局",
     clippedAt: "剪藏于",
+    /** Before the clip date in the title block's meta line. */
+    savedOn: "收藏于",
     publishedAt: "原文发布于",
     // A document imported off disk was never published, so the line above
     // would be a claim about it that is simply untrue (ADR 0027).
@@ -71,6 +78,15 @@ export const STRINGS = {
      * 原文, which is already a button in this toolbar meaning "show the
      * original-language column". */
     openSource: "在原站打开",
+    /** The toolbar's label for that link; the domain is in its title. */
+    openSourceShort: "原网页",
+    /** The column labels side by side; the original's is its language's
+     * own name (`languageLabel`). */
+    translationColumn: "中文",
+    /** Either side of the end of an article. */
+    neighborsLabel: "相邻文章",
+    newer: "← 更新的一篇",
+    older: "更早的一篇 →",
   },
   /** The `/s/<id>` alias pages, which exist only to bounce to an article.
    * Seen only when the edge redirect did not apply and JavaScript is off. */

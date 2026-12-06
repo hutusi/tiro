@@ -70,29 +70,20 @@
   --logo-accent: var(--accent);
   --shadow-card: var(--pop);
 
-  /* Reading widths, adjustable in three steps from Settings (`data-width`).
-     `--w-reader` is not on that dial: the single column's line length is a
-     typographic constraint, not a taste, so widening it only makes prose
-     harder to track. The other two buy content rather than measure — more
-     list, more of both panes. */
-  --w-library: 1040px;
-  --w-reader: 800px;
-  --w-reader-wide: 1240px;
-  /* The settings form's column. Narrower than the page it sits in, the way
-     `privacy.astro` and `404.astro` already narrow themselves inside a
-     library-width main — not a page measure of its own. */
-  --w-narrow: 680px;
+  /* The reader's measures, in the design's three steps (栏宽, `data-width`;
+     ADR 0057): the single column at 600/680/780 and side by side at
+     960/1120/1280. Each single-column step is set for the type size beside
+     it in the design's panel, so a wider column is also a longer line only in
+     proportion — about 70 Latin characters at the default. Pages other than
+     an article size their own column (Base.astro). */
+  --w-reader: 680px;
+  --w-reader-wide: 1120px;
 
-  /* The measure of a page's *content* column — `main` on a list or settings
-     page, and on an article the title block, body and end-note. Deliberately
-     not the chrome: the header bar and the reader's toolbar span the viewport
-     at a fixed gutter and the footer is pinned to --w-library, so that none of
-     them moves between pages or when the reading mode changes (ADR 0021, which
-     records the version where they did follow it, and why that was reverted).
-     A page-level token, so it lives at the root and any band reads it without
-     knowing where it sits in the tree. The library width everywhere except the
-     reader, below. */
-  --w-page: var(--w-library);
+  /* The measure of an article's *content* — title block, body, end-note —
+     and deliberately not its toolbar, which spans the viewport at a fixed
+     gutter so it never moves when the reading mode changes the measure
+     (ADR 0021). A page-level token, so it lives at the root. */
+  --w-page: var(--w-reader);
 }
 
 @media (min-width: 40rem) {
@@ -108,13 +99,13 @@
 }
 
 [data-width="compact"] {
-  --w-library: 880px;
-  --w-reader-wide: 1120px;
+  --w-reader: 600px;
+  --w-reader-wide: 960px;
 }
 
 [data-width="wide"] {
-  --w-library: 1200px;
-  --w-reader-wide: 1400px;
+  --w-reader: 780px;
+  --w-reader-wide: 1280px;
 }
 
 /* An article's content runs at the measure of the text it is showing: one
@@ -289,8 +280,10 @@ html[data-page="reader"][data-paired][data-reader-mode="both"] {
        supported the text is as before. */
     text-autospace: normal;
   }
-  /* Never inside code, where a space that is not in the source misleads. */
-  :where(pre, code, kbd, samp) {
+  /* Never inside code, where a space that is not in the source misleads; and
+     not in a date, which the design sets solid ("12月6日") — browsers offer
+     the gap only all-or-nothing, numerals included. */
+  :where(pre, code, kbd, samp, time, .date) {
     text-autospace: no-autospace;
   }
 
@@ -322,24 +315,20 @@ html[data-page="reader"][data-paired][data-reader-mode="both"] {
  */
 @layer components {
   /*
-   * One band of a page's content: centred at the page measure, with the page
-   * gutter either side. Worn by `main` on a list or settings page, and by the
-   * article's title block, body and end-note.
+   * One band of an article's content — its body and notices: the text's
+   * measure, centred, with the page gutter either side and outside it, so the
+   * measure is the text's own width.
    *
-   * Not by the chrome. The header bar and the reader's toolbar span the
-   * viewport at a fixed gutter and the footer is pinned to --w-library, so they
-   * hold still while the content measure changes under them (ADR 0021).
+   * Not the toolbar, which spans the viewport at a fixed gutter so it holds
+   * still while the measure changes under it (ADR 0021).
    *
-   * Two ways to break it silently, both from something outranking this layer.
-   * Utilities win, which is deliberate — `max-w-[var(--w-narrow)]` is how the
-   * settings page narrows its column — but a stray `px-*` left on the same
-   * element replaces the gutter. Astro's scoped styles win too (they are
-   * unlayered and carry an attribute selector), so a scoped rule on a
-   * `.measure` element must set `padding-block`, never the `padding` shorthand.
+   * A scoped rule on a `.measure` element must set `padding-block`, never the
+   * `padding` shorthand: Astro's scoped styles are unlayered and outrank this,
+   * so the shorthand would silently replace the gutter.
    */
   .measure {
     width: 100%;
-    max-width: var(--w-page);
+    max-width: calc(var(--w-page) + 2 * var(--gutter));
     margin-inline: auto;
     padding-inline: var(--gutter);
   }

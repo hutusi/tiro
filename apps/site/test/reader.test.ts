@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { PULL_QUOTE_MARK } from "@tiro/shared";
-import { buildReaderView, skipsLiftedH1 } from "../src/lib/reader.ts";
+import {
+  buildReaderView,
+  languageLabel,
+  neighbors,
+  skipsLiftedH1,
+} from "../src/lib/reader.ts";
 import { renderBlockHtml } from "../src/lib/render.ts";
 
 const body = "# Title\n\nA paragraph.\n\n![img](./assets/abc.png)";
@@ -645,5 +650,43 @@ describe("a pull quote in the reader (ADR 0041)", () => {
     expect(view.kind).toBe("paired");
     if (view.kind !== "paired") return;
     expect(view.rows[1]?.translation).toContain("<blockquote>");
+  });
+});
+
+describe("languageLabel", () => {
+  test("names the language in itself, capitalized where it can be", () => {
+    expect(languageLabel("en")).toBe("ENGLISH");
+    expect(languageLabel("fr")).toBe("FRANÇAIS");
+    expect(languageLabel("ja")).toBe("日本語");
+  });
+
+  test("falls back to the code, and to ORIGINAL with none", () => {
+    expect(languageLabel("xx-notalang")).toBe("XX-NOTALANG");
+    expect(languageLabel(undefined)).toBe("ORIGINAL");
+  });
+});
+
+describe("neighbors", () => {
+  const list = ["c", "b", "a"];
+  test("newer is the one before, older the one after", () => {
+    expect(neighbors(list, (x) => x === "b")).toEqual({
+      newer: "c",
+      older: "a",
+    });
+    expect(neighbors(list, (x) => x === "c")).toEqual({
+      newer: null,
+      older: "b",
+    });
+    expect(neighbors(list, (x) => x === "a")).toEqual({
+      newer: "b",
+      older: null,
+    });
+  });
+
+  test("an item not in the list has none", () => {
+    expect(neighbors(list, (x) => x === "z")).toEqual({
+      newer: null,
+      older: null,
+    });
   });
 });
