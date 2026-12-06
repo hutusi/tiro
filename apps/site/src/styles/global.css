@@ -581,6 +581,10 @@ html[data-page="reader"][data-paired][data-reader-mode="both"] {
   font-style: italic;
   text-align: center;
 }
+/* Inside a link it is the link's text, so it looks like one. */
+.prose :where(a .img-fallback) {
+  color: inherit;
+}
 
 /* A picture that opens a video (rehypeVideoLinks, after sanitize: ADR 0040).
  * The link shrinks to its picture so the badge centres on the picture rather
@@ -612,6 +616,11 @@ html[data-page="reader"][data-paired][data-reader-mode="both"] {
 .prose :where(a.video-link:hover)::after,
 .prose :where(a.video-link:focus-visible)::after {
   background-color: var(--accent-fill);
+}
+/* Its poster failed to load and is now text (image-fallback.ts): a badge
+ * centred on the picture would sit on the words instead. */
+.prose :where(a.video-link[data-image-failed])::after {
+  content: none;
 }
 
 /* A pull quote (rehypePullQuotes, after sanitize: ADR 0041): a sentence the

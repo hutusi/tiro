@@ -34,9 +34,9 @@ describe("installImageFallback", () => {
 
   test("a failed hotlink without alt text goes, and its caption stays", () => {
     const { document, fail } = page(
-      '<figure><img id="a" src="https://cdn.example.com/a.jpg" alt=""><figcaption>The author’s son</figcaption></figure>',
+      '<figure><img class="t" src="https://cdn.example.com/a.jpg" alt=""><figcaption>The author’s son</figcaption></figure>',
     );
-    fail("#a");
+    fail(".t");
     expect(document.querySelector("img")).toBeNull();
     expect(document.querySelector(".img-fallback")).toBeNull();
     expect(document.querySelector("figcaption")?.textContent).toBe(
@@ -72,6 +72,68 @@ describe("installImageFallback", () => {
     fail("#a");
     expect(document.querySelector("img#a")).not.toBeNull();
     expect(document.querySelector(".img-fallback")).toBeNull();
+  });
+
+  /**
+   * A `<picture>`'s `<source srcset>` survives sanitize, so the URL that
+   * failed may not be the `<img src>`. Codex review, be8ab84.
+   */
+  test("judges the URL the browser chose, not the img's src", () => {
+    const { document, fail } = page(
+      '<picture><source srcset="https://cdn.example.com/a.webp"><img id="h" src="/vault-assets/a.png" alt="Hot"></picture>' +
+        '<picture><source srcset="/vault-assets/b.webp"><img id="v" src="https://cdn.example.com/b.png" alt="Vault"></picture>',
+    );
+    const chose = (id: string, url: string) =>
+      Object.defineProperty(document.getElementById(id), "currentSrc", {
+        value: url,
+      });
+    chose("h", "https://cdn.example.com/a.webp");
+    chose("v", "https://tiro.ainaive.com/vault-assets/b.webp");
+    fail("#h");
+    fail("#v");
+    expect(document.querySelector("img#h")).toBeNull();
+    expect(document.querySelector(".img-fallback")?.textContent).toBe("Hot");
+    expect(document.querySelector("img#v")).not.toBeNull();
+  });
+
+  test("a picture that was a whole link leaves the link's host to click", () => {
+    const { document, fail } = page(
+      '<a class="video-link" href="https://www.youtube.com/watch?v=1"><img id="a" src="https://i.ytimg.com/vi/1/0.jpg" alt=""></a>',
+    );
+    fail("#a");
+    const link = document.querySelector("a");
+    expect(link?.querySelector(".img-fallback")?.textContent).toBe(
+      "www.youtube.com",
+    );
+    // So the stylesheet stops drawing the play badge over the text.
+    expect(link?.hasAttribute("data-image-failed")).toBe(true);
+  });
+
+  test("a picture beside a link's own text goes without a label", () => {
+    const { document, fail } = page(
+      '<a href="https://example.com/"><img class="t" src="https://cdn.example.com/i.png" alt="">Example</a>',
+    );
+    fail(".t");
+    expect(document.querySelector("img")).toBeNull();
+    expect(document.querySelector(".img-fallback")).toBeNull();
+    expect(document.querySelector("a")?.textContent).toBe("Example");
+  });
+
+  /**
+   * In-article links are rewritten to point at scoped ids (ADR 0024), an
+   * image's included. Codex review, be8ab84.
+   */
+  test("an id moves to the replacement, which stays a target without alt", () => {
+    const { document, fail } = page(
+      '<p><a href="#tiro-o-chart">see</a><a href="#tiro-o-map">map</a></p>' +
+        '<p><img id="tiro-o-chart" src="https://cdn.example.com/c.png" alt="Chart"></p>' +
+        '<p><img id="tiro-o-map" src="https://cdn.example.com/m.png" alt=""></p>',
+    );
+    fail("#tiro-o-chart");
+    fail("#tiro-o-map");
+    expect(document.querySelector("img")).toBeNull();
+    expect(document.getElementById("tiro-o-chart")?.textContent).toBe("Chart");
+    expect(document.getElementById("tiro-o-map")?.textContent).toBe("");
   });
 
   test("an error from anything but a picture is ignored", () => {
