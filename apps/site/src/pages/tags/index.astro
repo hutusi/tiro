@@ -1,0 +1,254 @@
+---
+/**
+ * Every tag (ADR 0057), most used first, in columns. A filter box and a
+ * by-count / by-name switch, both a few lines of script over the list the
+ * page already holds; without script the list reads by count, which is the
+ * order it is written in.
+ */
+import Base from "../../layouts/Base.astro";
+import { tagIndex } from "../../lib/articles.ts";
+import { STRINGS } from "../../lib/strings.ts";
+
+const t = STRINGS.tags;
+const tags = (await tagIndex())
+  .map((group) => ({
+    href: `/tags/${group.slug}/`,
+    label: group.label,
+    count: group.articles.length + group.sites.length,
+  }))
+  .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, "zh"));
+---
+
+<Base title={t.title} description={t.subtitle} width="tags">
+  <div class="tags-page">
+    <header class="head">
+      <div class="head-line">
+        <h1>{t.title}</h1>
+        <span class="count">{tags.length}</span>
+      </div>
+      <p class="subtitle">{t.subtitle}</p>
+    </header>
+
+    <div class="controls" hidden>
+      <label class="filter">
+        <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M4 6 H20 M7 12 H17 M10 18 H14"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"></path>
+        </svg>
+        <input type="search" aria-label={t.filter} placeholder={t.filter} />
+      </label>
+      <div class="seg" role="group" aria-label={t.sortLabel}>
+        <button type="button" data-sort="count" aria-pressed="true"
+          >{t.byCount}</button
+        >
+        <button type="button" data-sort="name" aria-pressed="false"
+          >{t.byName}</button
+        >
+      </div>
+    </div>
+
+    <ul class="tag-list">
+      {
+        tags.map((tag) => (
+          <li data-name={tag.label} data-count={tag.count}>
+            <a href={tag.href}>
+              <span>{tag.label}</span>
+              <span class="n">{tag.count}</span>
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+    <p class="none" hidden>{t.none}</p>
+  </div>
+</Base>
+
+<script is:inline>
+  {
+    const page = document.querySelector(".tags-page");
+    const controls = page.querySelector(".controls");
+    const input = controls.querySelector("input");
+    const list = page.querySelector(".tag-list");
+    const none = page.querySelector(".none");
+    const items = [...list.children];
+    const byCount = items.slice();
+    const byName = items
+      .slice()
+      .sort((a, b) => a.dataset.name.localeCompare(b.dataset.name, "zh"));
+    controls.hidden = false;
+
+    const filter = () => {
+      const query = input.value.trim().toLowerCase().replace(/^#/, "");
+      let shown = 0;
+      for (const item of items) {
+        const match =
+          query === "" || item.dataset.name.toLowerCase().includes(query);
+        item.hidden = !match;
+        if (match) shown += 1;
+      }
+      none.hidden = shown > 0;
+    };
+    input.addEventListener("input", filter);
+
+    for (const button of controls.querySelectorAll("[data-sort]")) {
+      button.addEventListener("click", () => {
+        for (const b of controls.querySelectorAll("[data-sort]"))
+          b.setAttribute("aria-pressed", String(b === button));
+        list.append(...(button.dataset.sort === "name" ? byName : byCount));
+      });
+    }
+  }
+</script>
+
+<style>
+  .tags-page {
+    display: flex;
+    flex-direction: column;
+    gap: 40px;
+  }
+  .head {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .head-line {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+  }
+  h1 {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: 34px;
+    line-height: 1.2;
+    font-weight: var(--wt-head);
+    letter-spacing: 0.02em;
+  }
+  .count {
+    font-family: var(--font-serif);
+    font-size: 20px;
+    color: var(--ink-3);
+  }
+  .subtitle,
+  .none {
+    margin: 0;
+    font-family: var(--font-ui);
+    font-size: 13.5px;
+    color: var(--ink-3);
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-family: var(--font-ui);
+  }
+  .controls[hidden],
+  .none[hidden] {
+    display: none;
+  }
+  .filter {
+    display: flex;
+    flex: 1 1 260px;
+    align-items: center;
+    gap: 8px;
+    max-width: 360px;
+    height: 44px;
+    box-sizing: border-box;
+    padding: 0 12px;
+    border: 1px solid var(--line-2);
+    border-radius: 8px;
+    background: var(--raised);
+    color: var(--ink-3);
+  }
+  .filter:focus-within {
+    border-color: var(--ink-3);
+  }
+  .filter input {
+    width: 100%;
+    min-width: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    font: inherit;
+    font-size: 14px;
+    color: var(--ink);
+  }
+  .filter input::placeholder {
+    color: var(--ink-3);
+  }
+  .seg {
+    display: flex;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 9px;
+    background: var(--surf);
+  }
+  .seg button {
+    min-height: 38px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--ink-2);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .seg button[aria-pressed="true"] {
+    background: var(--raised);
+    color: var(--ink);
+    box-shadow: var(--shadow);
+  }
+  .tag-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    columns: 4 190px;
+    column-gap: 40px;
+  }
+  .tag-list li {
+    break-inside: avoid;
+    border-bottom: 1px solid var(--line);
+  }
+  .tag-list li[hidden] {
+    display: none;
+  }
+  .tag-list a {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 44px;
+    font-family: var(--font-zh);
+    font-size: 15.5px;
+    font-weight: var(--wt-body);
+    color: var(--ink);
+    text-decoration: none;
+  }
+  .tag-list a:hover span:first-child {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+  .n {
+    font-family: var(--font-ui);
+    font-size: 14px;
+    font-weight: 400;
+    color: var(--ink-3);
+    font-variant-numeric: tabular-nums;
+  }
+  @media (max-width: 47.99rem) {
+    .tags-page {
+      gap: 28px;
+    }
+    h1 {
+      font-size: 28px;
+    }
+  }
+</style>

@@ -1,11 +1,15 @@
 ---
-import CollectionCover from "../../components/CollectionCover.astro";
-import Library from "../../components/Library.astro";
+import ArticleItem from "../../components/ArticleItem.astro";
 import Base from "../../layouts/Base.astro";
 import { getCollections } from "../../lib/collections.ts";
 import { socialImage } from "../../lib/covers.ts";
 import { renderBlockHtml } from "../../lib/render.ts";
-import { STRINGS } from "../../lib/strings.ts";
+import {
+  dateLabel,
+  hasCjk,
+  memberCountLabel,
+  STRINGS,
+} from "../../lib/strings.ts";
 
 export async function getStaticPaths() {
   // Every collection, including the empty ones: an empty collection is what
@@ -26,10 +30,17 @@ const t = STRINGS.collections;
 // The slug argument rewrites "./assets/" image references, which belong to an
 // article; a collection has no assets directory, so nothing can match and the
 // id is only ever a key for anchor scoping.
-const intro =
+const note =
   collection.body.trim() === ""
     ? null
     : renderBlockHtml(collection.body, collection.id);
+// The members are numbered through, across sections: the number is a place
+// in the owner's reading order, which a section heading does not restart.
+let next = 1;
+const sections = collection.sections.map((section) => ({
+  title: section.title,
+  members: section.members.map((member) => ({ member, number: next++ })),
+}));
 ---
 
 <Base
@@ -37,79 +48,212 @@ const intro =
   description={collection.description ?? undefined}
   ogImagePath={socialImage(collection.coverImages)}
 >
-  {
-    /* Pictures only. The typographic cover earns its place in the gallery,
-      where it stands in for a picture beside other pictures; here it would
-      only restate the heading directly beneath it in larger type. */
-  }
-  {
-    collection.coverImages.length > 0 && (
-      <div class="banner">
-        <CollectionCover
-          images={collection.coverImages}
-          title={collection.title}
-          eager
-        />
-      </div>
-    )
-  }
-  <Library
-    articles={collection.articles}
-    sections={collection.sections}
-    heading={collection.title}
-    count={collection.members.length}
-    emptyText={null}
-  >
+  <div class="collection">
+    <a class="back" href="/collections/">{t.back}</a>
+    <header class="head">
+      <p class="kicker">
+        <span>{t.title}</span>
+        <span>
+          {
+            memberCountLabel(
+              collection.articles.length,
+              collection.sites.length,
+            )
+          }
+        </span>
+        {
+          collection.updatedAt !== null && (
+            <span>
+              {t.updated}{" "}
+              <time datetime={collection.updatedAt}>
+                {dateLabel(collection.updatedAt)}
+              </time>
+            </span>
+          )
+        }
+      </p>
+      <h1>{collection.title}</h1>
+      {
+        collection.description !== null && (
+          <p
+            class:list={[
+              "desc",
+              { "desc--latin": !hasCjk(collection.description) },
+            ]}
+          >
+            {collection.description}
+          </p>
+        )
+      }
+      {
+        note !== null && (
+          <div class="note">
+            <p class="note-label">{t.curatorNote}</p>
+            <div class="prose note-body max-w-none" set:html={note} />
+          </div>
+        )
+      }
+    </header>
+
     {
-      collection.description !== null && (
-        <p class="lede">{collection.description}</p>
-      )
-    }
-    {intro !== null && <div class="prose intro max-w-none" set:html={intro} />}
-    {
-      /* Its own line rather than `Library`'s, because `Library`'s carries the
-        `data-pagefind-body` that keeps the search index narrow — and only the
-        library may declare one. Passing the text through put every empty
+      /* Its own line rather than the library's, because the library's carries
+        the `data-pagefind-body` that keeps the search index narrow — and only
+        the library may declare one. Passing the text through put every empty
         collection page into the index as a result reading "this collection has
         no articles yet". */
     }
     {
       collection.members.length === 0 && (
-        <p class="empty text-ink-soft">{t.emptyCollection}</p>
+        <p class="empty">{t.emptyCollection}</p>
       )
     }
-  </Library>
+
+    {
+      sections.map((section) => (
+        <section>
+          {section.title !== null && <h2 class="group">{section.title}</h2>}
+          <ol class="rows">
+            {section.members.map(({ member, number }) =>
+              member.kind === "article" ? (
+                <ArticleItem
+                  article={member.article}
+                  number={number}
+                  clamp={false}
+                  headingLevel={section.title === null ? 2 : 3}
+                />
+              ) : (
+                <ArticleItem
+                  site={member.site}
+                  number={number}
+                  clamp={false}
+                  headingLevel={section.title === null ? 2 : 3}
+                />
+              ),
+            )}
+          </ol>
+        </section>
+      ))
+    }
+  </div>
 </Base>
 
 <style>
-  .banner {
-    --cover-ratio: 3 / 1;
-    --cover-max-height: 280px;
-    margin-bottom: 28px;
-    border: 1px solid var(--rule);
-    border-radius: 10px;
-    overflow: hidden;
+  .collection {
+    display: flex;
+    flex-direction: column;
+    gap: 40px;
   }
-  /* A 3:1 strip is a sliver on a phone; give it more height there. */
-  @media (max-width: 39.99rem) {
-    .banner {
-      --cover-ratio: 2 / 1;
-    }
-  }
-  .lede {
-    margin: -12px 0 0;
+  .back {
+    align-self: flex-start;
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    margin-bottom: -16px;
     font-family: var(--font-ui);
     font-size: 14px;
-    color: var(--ink-mute);
+    color: var(--ink-2);
+    text-decoration: none;
   }
-  .intro {
-    margin: 16px 0 0;
-    font-size: 15px;
+  .back:hover {
+    color: var(--ink);
   }
-  .lede + .intro {
-    margin-top: 12px;
+  .head {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-bottom: 32px;
+    border-bottom: 1px solid var(--line-2);
+  }
+  .kicker {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0;
+    font-family: var(--font-ui);
+    font-size: 12.5px;
+    letter-spacing: 0.04em;
+    color: var(--ink-3);
+  }
+  .kicker > * + *::before {
+    content: "·";
+    margin-right: 6px;
+  }
+  h1 {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: 48px;
+    line-height: 1.08;
+    font-weight: var(--wt-head);
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+  }
+  .desc {
+    margin: 6px 0 0;
+    font-family: var(--font-zh);
+    font-size: 18px;
+    line-height: 1.6;
+    font-weight: var(--wt-body);
+    color: var(--ink-2);
+    text-wrap: pretty;
+  }
+  /* Italic only for Latin: a CJK face has no italic, and slanting it reads
+     as a mistake. */
+  .desc--latin {
+    font-family: var(--font-serif);
+    font-style: italic;
+    font-weight: var(--wt-light);
+  }
+  .note {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 8px;
+  }
+  .note-label {
+    margin: 0;
+    font-family: var(--font-ui);
+    font-size: 11.5px;
+    letter-spacing: 0.08em;
+    color: var(--ink-3);
+  }
+  .note-body {
+    font-family: var(--font-note);
+    font-size: 16.5px;
+    line-height: 1.7;
+    --tw-prose-body: var(--ink);
+  }
+  .note-body :global(p) {
+    margin-block: 0.4em;
   }
   .empty {
-    margin: 16px 0 0;
+    margin: 0;
+    color: var(--ink-2);
+  }
+  section {
+    display: flex;
+    flex-direction: column;
+  }
+  .group {
+    margin: 0;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--line-2);
+    font-family: var(--font-ui);
+    font-size: 12.5px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    color: var(--ink-3);
+  }
+  .rows {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  @media (max-width: 47.99rem) {
+    .collection {
+      gap: 28px;
+    }
+    h1 {
+      font-size: 34px;
+    }
   }
 </style>

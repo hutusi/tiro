@@ -1,0 +1,358 @@
+---
+/**
+ * The reader's settings (ADR 0057): the Aa button in the toolbar, and the
+ * panel it opens — the body's face, its size, the column's width and the
+ * paper. What the settings page held, moved to where it is used: every
+ * control changes the page under it, so the effect is the explanation.
+ *
+ * The panel is a popover, so the browser opens and closes it, and dismisses
+ * it on Escape or a click outside. A card under the toolbar on a wide screen,
+ * a sheet from the bottom on a phone. Every control goes through `tiroPrefs`
+ * (Base.astro) and re-syncs on its `tiro:prefs` event.
+ */
+import { FONT_SIZES, LAYOUT_WIDTHS, READER_FONTS } from "../lib/prefs.ts";
+import { STRINGS } from "../lib/strings.ts";
+import PaperDots from "./PaperDots.astro";
+
+const t = STRINGS.readerSettings;
+---
+
+<button
+  type="button"
+  class="aa"
+  popovertarget="reader-settings"
+  aria-label={t.open}
+  title={t.open}
+>
+  <span class="aa-big" aria-hidden="true">A</span><span
+    class="aa-small"
+    aria-hidden="true">a</span
+  >
+</button>
+
+<div
+  id="reader-settings"
+  popover
+  class="panel"
+  role="dialog"
+  aria-label={t.title}
+>
+  <div class="panel-head">
+    <p class="panel-title">{t.title}</p>
+    <button
+      type="button"
+      class="close"
+      popovertarget="reader-settings"
+      popovertargetaction="hide"
+      aria-label={t.close}
+    >
+      <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          d="M6 6 L18 18 M18 6 L6 18"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"></path>
+      </svg>
+    </button>
+  </div>
+
+  <div class="field">
+    <p class="field-label" id="rs-font">{t.font}</p>
+    <div class="seg" role="group" aria-labelledby="rs-font" data-pref="font">
+      {
+        READER_FONTS.map((font) => (
+          <button
+            type="button"
+            data-value={font}
+            aria-pressed="false"
+            class:list={[`font-${font}`]}
+          >
+            {t.fonts[font]}
+          </button>
+        ))
+      }
+    </div>
+  </div>
+
+  <div class="field">
+    <div class="field-row">
+      <p class="field-label" id="rs-size">{t.size}</p>
+      <span class="field-value" data-size-value></span>
+    </div>
+    <div class="sizes" role="group" aria-labelledby="rs-size">
+      <button
+        type="button"
+        class="step step--down"
+        data-step="-1"
+        aria-label={t.smaller}>A</button
+      >
+      <span class="dots" aria-hidden="true">
+        {FONT_SIZES.map((size) => <i data-size={size} />)}
+      </span>
+      <button
+        type="button"
+        class="step step--up"
+        data-step="1"
+        aria-label={t.larger}>A</button
+      >
+    </div>
+  </div>
+
+  <div class="field">
+    <p class="field-label" id="rs-width">{t.width}</p>
+    <div class="seg" role="group" aria-labelledby="rs-width" data-pref="width">
+      {
+        LAYOUT_WIDTHS.map((width) => (
+          <button type="button" data-value={width} aria-pressed="false">
+            {t.widths[width]}
+          </button>
+        ))
+      }
+    </div>
+  </div>
+
+  <div class="field">
+    <p class="field-label">{STRINGS.paper.label}</p>
+    <PaperDots variant="buttons" />
+  </div>
+
+  <p class="panel-note">{t.note}</p>
+</div>
+
+<script is:inline>
+  {
+    const panel = document.getElementById("reader-settings");
+    if (panel !== null && panel.dataset.bound === undefined) {
+      panel.dataset.bound = "";
+      const prefs = window.tiroPrefs;
+      const groups = {
+        font: [prefs.readerFont, prefs.setReaderFont],
+        width: [prefs.layoutWidth, prefs.setLayoutWidth],
+      };
+      const value = panel.querySelector("[data-size-value]");
+      const dots = panel.querySelectorAll(".dots > i");
+      const down = panel.querySelector('[data-step="-1"]');
+      const up = panel.querySelector('[data-step="1"]');
+      const sync = () => {
+        for (const group of panel.querySelectorAll("[data-pref]")) {
+          const current = groups[group.dataset.pref][0]();
+          for (const b of group.querySelectorAll("button"))
+            b.setAttribute("aria-pressed", String(b.dataset.value === current));
+        }
+        const sizes = prefs.fontSizes();
+        const at = sizes.indexOf(prefs.fontSize());
+        value.textContent = `${prefs.fontSize()} px`;
+        dots.forEach((dot, i) => dot.classList.toggle("on", i === at));
+        down.disabled = at <= 0;
+        up.disabled = at >= sizes.length - 1;
+      };
+      for (const group of panel.querySelectorAll("[data-pref]")) {
+        const set = groups[group.dataset.pref][1];
+        for (const b of group.querySelectorAll("button"))
+          b.addEventListener("click", () => set(b.dataset.value));
+      }
+      for (const button of [down, up])
+        button.addEventListener("click", () => {
+          const sizes = prefs.fontSizes();
+          const at = sizes.indexOf(prefs.fontSize());
+          const next = sizes[at + Number(button.dataset.step)];
+          if (next !== undefined) prefs.setFontSize(next);
+        });
+      document.addEventListener("tiro:prefs", sync);
+      sync();
+    }
+  }
+</script>
+
+<style>
+  .aa {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    min-width: 44px;
+    min-height: 40px;
+    padding: 0 10px;
+    border: 1px solid var(--line-2);
+    border-radius: 8px;
+    background: var(--raised);
+    color: var(--ink);
+    font-family: var(--font-serif);
+    cursor: pointer;
+  }
+  .aa-big {
+    font-size: 18px;
+  }
+  .aa-small {
+    font-size: 14px;
+  }
+  .aa:hover {
+    border-color: var(--ink-3);
+  }
+
+  /* A card under the toolbar's right end. A popover's default box is a small
+     centred dialog; this sets the whole of it. */
+  .panel {
+    position: fixed;
+    inset: 72px clamp(16px, 4vw, 40px) auto auto;
+    width: 312px;
+    max-width: calc(100% - 32px);
+    max-height: calc(100dvh - 88px);
+    margin: 0;
+    box-sizing: border-box;
+    padding: 18px;
+    overflow-y: auto;
+    border: 1px solid var(--line-2);
+    border-radius: 12px;
+    background: var(--raised);
+    color: var(--ink);
+    box-shadow: var(--pop);
+    font-family: var(--font-ui);
+  }
+  .panel:popover-open {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  /* On a phone, a sheet from the bottom, over a scrim. */
+  @media (max-width: 47.99rem) {
+    .panel {
+      inset: auto 0 0 0;
+      width: auto;
+      max-width: none;
+      max-height: 85dvh;
+      padding: 10px 22px 28px;
+      border: 0;
+      border-radius: 18px 18px 0 0;
+    }
+    .panel::backdrop {
+      background: rgba(30, 27, 22, 0.28);
+    }
+    :global(html[data-paper="dark"]) .panel::backdrop {
+      background: rgba(0, 0, 0, 0.5);
+    }
+  }
+
+  .panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .panel-title {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 500;
+  }
+  .close {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    margin: -10px -10px -10px 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--ink-3);
+    cursor: pointer;
+  }
+  .close:hover {
+    color: var(--ink);
+  }
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .field-row {
+    display: flex;
+    justify-content: space-between;
+  }
+  .field-label,
+  .field-value {
+    margin: 0;
+    font-size: 12px;
+    letter-spacing: 0.04em;
+    color: var(--ink-3);
+  }
+  .seg {
+    display: flex;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 9px;
+    background: var(--surf);
+  }
+  .seg button {
+    flex: 1;
+    min-height: 36px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--ink-2);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .seg button[aria-pressed="true"] {
+    background: var(--raised);
+    color: var(--ink);
+    box-shadow: var(--shadow);
+  }
+  .seg .font-serif {
+    font-family: var(--font-serif);
+    font-size: 15px;
+  }
+  .sizes {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .step {
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--line-2);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ink);
+    font-family: var(--font-serif);
+    cursor: pointer;
+  }
+  .step--down {
+    font-size: 14px;
+  }
+  .step--up {
+    font-size: 20px;
+  }
+  .step:disabled {
+    color: var(--ink-4);
+    cursor: default;
+  }
+  .dots {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 8px;
+  }
+  .dots > i {
+    display: block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--line-2);
+  }
+  .dots > i.on {
+    width: 9px;
+    height: 9px;
+    background: var(--accent);
+  }
+  .panel-note {
+    margin: 0;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--ink-3);
+  }
+</style>

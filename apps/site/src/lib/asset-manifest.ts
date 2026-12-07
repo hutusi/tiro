@@ -18,6 +18,14 @@ import { resolve } from "node:path";
 
 export const DERIVED_WIDTH = 1600;
 
+/**
+ * The list thumbnail's side (ADR 0057): a square cropped from a document's
+ * lead image, three times the 48px tile a list row draws it in, so it stays
+ * sharp on a 3x screen. A row would otherwise load the 1600px copy, or the
+ * original, to show 48 pixels of it.
+ */
+export const THUMB_SIZE = 144;
+
 /** The copy's own size, which can differ from the original's header: an
  * EXIF-rotated JPEG is upright in the copy. */
 export interface DerivedSize {
@@ -30,6 +38,17 @@ export type AssetManifest = Record<string, DerivedSize>;
 /** The copy's filename, beside the original's. */
 export function derivedName(file: string): string {
   return `${file}.${DERIVED_WIDTH}.webp`;
+}
+
+/** The thumbnail's filename, beside the original's. */
+export function thumbName(file: string): string {
+  return `${file}.thumb.webp`;
+}
+
+/** The manifest key of an asset's thumbnail. Kept apart from the resized
+ * copy's key, `<slug>/<file>`, by a prefix no slug can start with. */
+export function thumbKey(key: string): string {
+  return `thumb:${key}`;
 }
 
 let loaded: Map<string, DerivedSize> | null = null;
@@ -64,6 +83,18 @@ export function resetAssetManifest(): void {
  * directory key either way. */
 const VAULT_ASSET = /^\/vault-assets\/((?:sites\/)?[^/]+)\/([^/]+)$/;
 
+/** The manifest key, `<dir>/<file>` with the file decoded, of a vault asset's
+ * public path — or null when the path is not one. */
+export function vaultAssetKey(src: string): string | null {
+  const match = VAULT_ASSET.exec(src);
+  if (match === null) return null;
+  try {
+    return `${match[1]}/${decodeURIComponent(match[2] ?? "")}`;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * The resized copy to serve for a vault asset's public path, or null to serve
  * the original.
@@ -75,19 +106,32 @@ const VAULT_ASSET = /^\/vault-assets\/((?:sites\/)?[^/]+)\/([^/]+)$/;
 export function servedCopy(
   src: string,
 ): ({ src: string } & DerivedSize) | null {
-  const match = VAULT_ASSET.exec(src);
-  if (match === null) return null;
-  let file: string;
-  try {
-    file = decodeURIComponent(match[2] ?? "");
-  } catch {
-    return null;
-  }
-  const size = manifest().get(`${match[1]}/${file}`);
+  const key = vaultAssetKey(src);
+  if (key === null) return null;
+  const size = manifest().get(key);
   if (size === undefined) return null;
   return {
     src: `${src}.${DERIVED_WIDTH}.webp`,
     width: size.width,
     height: size.height,
   };
+}
+
+/**
+ * The square thumbnail to serve for a lead image in a list row, or null when
+ * the build made none — in dev and tests, or for an image that would not
+ * encode. Escaping kept as `servedCopy` keeps it.
+ */
+export function servedThumb(src: string): string | null {
+  const key = vaultAssetKey(src);
+  if (key === null || !manifest().has(thumbKey(key))) return null;
+  return `${src}.thumb.webp`;
+}
+
+/** The smallest picture that fills a list row's 48px tile: the thumbnail a
+ * build cuts for a lead image, else its resized copy, else the original
+ * (dev, tests). */
+export function tileSrc(src: string | null): string | null {
+  if (src === null) return null;
+  return servedThumb(src) ?? servedCopy(src)?.src ?? src;
 }

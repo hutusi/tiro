@@ -9,9 +9,15 @@
  * never the --color-* names below: `@theme inline` substitutes those away at
  * build time, so they do not exist as runtime custom properties.
  *
- * Three papers (ADR 0014): cream is the default and lives on :root; white and
- * dark override on `html[data-paper]`, which the pre-paint script in
- * Base.astro sets before first paint.
+ * Three papers, from the design's table (ADR 0057): white is the default and
+ * lives on :root; cream and dark override on `html[data-paper]`, which the
+ * pre-paint script in Base.astro sets before first paint.
+ *
+ * The design's names, one role each: `bg` the page, `surf` a tinted surface
+ * (current nav item, chips, segmented tracks), `raised` a lifted one (inputs,
+ * the pressed segment, popovers), four inks from text to disabled, two rules
+ * (`line` between rows, `line-2` under headings and round controls), and `zh`
+ * for translated body text.
  */
 :root {
   /* The page gutter, as a token rather than four copies of
@@ -19,52 +25,65 @@
      so the two cannot drift apart at a non-default root font size. */
   --gutter: 1rem;
 
-  --paper: #f4efe4;
-  --field: #f9f5ec; /* cards, inputs — a shade lighter than the paper */
+  --bg: #fafaf7;
+  --surf: #f0eee8;
+  --raised: #ffffff;
   --ink: #1e1b16;
-  --ink-soft: #5a544a;
-  --ink-mute: #6f6a60; /* meta, help, counts: 4.7:1 on cream, 4.9:1 on field */
-  --ink-zh: #2a2620; /* translation body: a touch lighter than Latin ink */
-  --rule: rgba(30, 27, 22, 0.12);
-  --chip: rgba(30, 27, 22, 0.05); /* active nav, inline code */
-  --wash: rgba(30, 27, 22, 0.05); /* hover */
-  --accent: #8f2f2f; /* oxblood: links, rings — 7:1 on cream */
+  --ink-2: #57544d;
+  --ink-3: #75716a; /* meta, help, counts: 4.7:1 on the page */
+  --ink-4: #a8a49c; /* disabled only — never text that has to be read */
+  --line: #eceae4;
+  --line-2: #dfdcd4;
+  --zh: #2b2823;
+  --accent: #8f2f2f; /* oxblood: links, rings — 7.7:1 on the page */
   --accent-hover: #6b2020; /* links on hover: deeper on light paper */
-  /* Filled controls with white text (selected segment, current page). One
-     colour serves both roles on light paper; dark paper needs two, so every
-     fill goes through this token rather than --accent. */
+  --mark: rgba(143, 47, 47, 0.12);
+  --shadow: 0 1px 2px rgba(30, 27, 22, 0.08);
+  --pop: 0 14px 40px rgba(30, 27, 22, 0.12);
+  --scrim: rgba(30, 27, 22, 0.28);
+  /* Filled controls with white text. One colour serves both roles on light
+     paper; dark paper needs two, so every fill goes through this token rather
+     than --accent. */
   --accent-fill: #8f2f2f; /* white on it: 8:1 */
   /* Degraded-state notices (a zh.md that failed block alignment). Burnt
      orange rather than the oxblood accent so a warning never reads as a
      link. 5.5:1 on cream, 6.0:1 on white — it carries 13px body text. */
   --warn: #a24400;
-  --logo-accent: var(--accent);
   --selection: #d5e3d9; /* sage, on every paper */
-  --shadow-card: 0 8px 24px rgba(30, 27, 22, 0.1);
 
-  /* Reading widths, adjustable in three steps from Settings (`data-width`).
-     `--w-reader` is not on that dial: the single column's line length is a
-     typographic constraint, not a taste, so widening it only makes prose
-     harder to track. The other two buy content rather than measure — more
-     list, more of both panes. */
-  --w-library: 1040px;
-  --w-reader: 800px;
-  --w-reader-wide: 1240px;
-  /* The settings form's column. Narrower than the page it sits in, the way
-     `privacy.astro` and `404.astro` already narrow themselves inside a
-     library-width main — not a page measure of its own. */
-  --w-narrow: 680px;
+  /* Weights by role. The dark paper sets each a step heavier: light text on a
+     dark ground reads thinner than the same weight the other way round, and
+     the variable faces (ADR 0057) can take any value in between. */
+  --wt-head: 600;
+  --wt-body: 500;
+  --wt-light: 400;
 
-  /* The measure of a page's *content* column — `main` on a list or settings
-     page, and on an article the title block, body and end-note. Deliberately
-     not the chrome: the header bar and the reader's toolbar span the viewport
-     at a fixed gutter and the footer is pinned to --w-library, so that none of
-     them moves between pages or when the reading mode changes (ADR 0021, which
-     records the version where they did follow it, and why that was reverted).
-     A page-level token, so it lives at the root and any band reads it without
-     knowing where it sits in the tree. The library width everywhere except the
-     reader, below. */
-  --w-page: var(--w-library);
+  /* The names the site used before ADR 0057, each now one of the above. */
+  --paper: var(--bg);
+  --field: var(--raised);
+  --ink-soft: var(--ink-2);
+  --ink-mute: var(--ink-3);
+  --ink-zh: var(--zh);
+  --rule: var(--line-2);
+  --chip: var(--surf);
+  --wash: var(--surf);
+  --logo-accent: var(--accent);
+  --shadow-card: var(--pop);
+
+  /* The reader's measures, in the design's three steps (栏宽, `data-width`;
+     ADR 0057): the single column at 600/680/780 and side by side at
+     960/1120/1280. Each single-column step is set for the type size beside
+     it in the design's panel, so a wider column is also a longer line only in
+     proportion — about 70 Latin characters at the default. Pages other than
+     an article size their own column (Base.astro). */
+  --w-reader: 680px;
+  --w-reader-wide: 1120px;
+
+  /* The measure of an article's *content* — title block, body, end-note —
+     and deliberately not its toolbar, which spans the viewport at a fixed
+     gutter so it never moves when the reading mode changes the measure
+     (ADR 0021). A page-level token, so it lives at the root. */
+  --w-page: var(--w-reader);
 }
 
 @media (min-width: 40rem) {
@@ -80,13 +99,13 @@
 }
 
 [data-width="compact"] {
-  --w-library: 880px;
-  --w-reader-wide: 1120px;
+  --w-reader: 600px;
+  --w-reader-wide: 960px;
 }
 
 [data-width="wide"] {
-  --w-library: 1200px;
-  --w-reader-wide: 1400px;
+  --w-reader: 780px;
+  --w-reader-wide: 1280px;
 }
 
 /* An article's content runs at the measure of the text it is showing: one
@@ -150,61 +169,94 @@ html[data-page="reader"][data-paired][data-reader-mode="both"] {
   --w-page: var(--w-reader-wide);
 }
 
-[data-paper="white"] {
-  --paper: #fbfaf7;
-  --field: #ffffff;
+[data-paper="cream"] {
+  --bg: #f4efe4;
+  --surf: #eae4d7;
+  --raised: #fbf8f1;
+  --ink-2: #55514a;
+  --ink-3: #6b665c; /* 5.0:1 on cream */
+  --ink-4: #a49e92;
+  --line: #e6e0d3;
+  --line-2: #d9d2c3;
 }
 
 [data-paper="dark"] {
   color-scheme: dark;
-  --paper: #1c1a17;
-  --field: #2a2723;
-  --ink: #e8e2d6;
-  --ink-soft: #b8b1a4;
-  --ink-mute: #9a9387; /* 5.7:1 on dark paper, 4.9:1 on the dark field */
-  --ink-zh: #ddd6c9;
-  --rule: rgba(232, 226, 214, 0.14);
-  --chip: rgba(232, 226, 214, 0.08);
-  --wash: rgba(232, 226, 214, 0.05);
+  --bg: #171614;
+  --surf: #24221f;
+  --raised: #2a2825;
+  --ink: #ece8e0;
+  --ink-2: #bdb8ae;
+  --ink-3: #948f85; /* 5.6:1 on dark paper */
+  --ink-4: #5f5b54;
+  --line: #282623;
+  --line-2: #37342f;
+  --zh: #dcd7cd;
   /* Text and fill part ways on dark paper: a red light enough to read as a
-     link (5.4:1 on this ground) is too light to carry white text, and the
-     design's #c4544f manages neither (3.9:1 as text, 4.4:1 under white).
-     The hover goes lighter still — a deeper red would fall to ~2:1. */
-  --accent: #d4736c;
-  --accent-hover: #dc7d78; /* 6:1 */
-  --accent-fill: #bd4d48; /* white on it 4.9:1; 3.6:1 against the paper */
-  --warn: #e8a13c; /* 7.9:1 on dark paper, 6.8:1 on the dark field */
-  --logo-accent: #c4544f;
-  --shadow-card: 0 8px 24px rgba(0, 0, 0, 0.35);
+     link (6:1 on this ground) is too light to carry white text. The hover
+     goes lighter still — a deeper red would fall to ~2:1. */
+  --accent: #d4836f;
+  --accent-hover: #e09a88;
+  --accent-fill: #bd4d48; /* white on it 4.9:1 */
+  --mark: rgba(212, 131, 111, 0.22);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --pop: 0 14px 40px rgba(0, 0, 0, 0.5);
+  --scrim: rgba(0, 0, 0, 0.5);
+  --warn: #e8a13c; /* 7.9:1 on dark paper */
+  --wt-head: 650;
+  --wt-body: 560;
+  --wt-light: 420;
 }
 
 @theme inline {
-  --color-paper: var(--paper);
-  --color-field: var(--field);
+  --color-paper: var(--bg);
+  --color-surf: var(--surf);
+  --color-raised: var(--raised);
   --color-ink: var(--ink);
-  --color-ink-soft: var(--ink-soft);
-  --color-ink-mute: var(--ink-mute);
-  --color-ink-zh: var(--ink-zh);
-  --color-rule: var(--rule);
-  --color-chip: var(--chip);
-  --color-wash: var(--wash);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-ink-4: var(--ink-4);
+  --color-line: var(--line);
+  --color-line-2: var(--line-2);
+  --color-zh: var(--zh);
   --color-accent: var(--accent);
   --color-accent-hover: var(--accent-hover);
   --color-accent-fill: var(--accent-fill);
+  --color-mark: var(--mark);
   --color-warn: var(--warn);
+  /* Pre-ADR 0057 names, until every page has moved to the ones above. */
+  --color-field: var(--raised);
+  --color-ink-soft: var(--ink-2);
+  --color-ink-mute: var(--ink-3);
+  --color-ink-zh: var(--zh);
+  --color-rule: var(--line-2);
+  --color-chip: var(--surf);
+  --color-wash: var(--surf);
 }
 
 @theme {
-  /* Spectral is the Latin face; CJK glyphs fall through to system serifs —
-     no CJK webfont payload (ADR 0014). */
+  /* The design's type (ADR 0057). Source Serif 4 sets Latin and Noto Serif SC
+     sets Chinese, both self-hosted variable faces, so a paper can set its own
+     weights (the dark paper runs heavier). Noto Serif SC is sliced by
+     unicode-range into a hundred files and a page fetches only the slices its
+     characters fall in. The system serifs stay behind it for the moment
+     before a slice arrives. */
   --font-serif:
-    "Spectral", "Noto Serif SC", "Songti SC", "Noto Serif CJK SC",
-    "Source Han Serif SC", "SimSun", serif;
-  /* Chinese-only lines (translated title, status pill): CJK face first so
-     Latin punctuation inside them matches the surrounding glyphs. */
+    "Source Serif 4 Variable", "Noto Serif SC Variable", "Songti SC",
+    "Noto Serif CJK SC", "Source Han Serif SC", "SimSun", serif;
+  /* Chinese-only lines (translated title, Chinese summary): CJK face first so
+     the punctuation inside them is the CJK face's own. Its Latin glyphs are
+     Source Serif's, so a Latin word inside still matches. */
   --font-zh:
-    "Noto Serif SC", "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC",
-    "SimSun", "Spectral", serif;
+    "Noto Serif SC Variable", "Songti SC", "Noto Serif CJK SC",
+    "Source Han Serif SC", "SimSun", "Source Serif 4 Variable", serif;
+  /* The owner's own words — a saved site's note, a collection's 策展人笔记 —
+     in a hand that is not the article's: LXGW WenKai Screen, regular only. */
+  --font-note:
+    "Source Serif 4 Variable", "LXGW WenKai Screen", "Kaiti SC", "STKaiti",
+    "KaiTi", serif;
+  /* The wordmark, and nothing else. */
+  --font-brand: "Spectral", "Noto Serif SC Variable", Georgia, serif;
   /* Also what Preflight hands to code/pre/kbd via --default-mono-font-family. */
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   /*
@@ -222,6 +274,17 @@ html[data-page="reader"][data-paired][data-reader-mode="both"] {
 @layer base {
   html {
     font-family: var(--font-serif);
+    /* The gap the design sets between Chinese and a Latin word or a number
+       ("RSS 宇宙"), drawn by the browser rather than typed into the text: the
+       summaries and translations mostly arrive without it. Where it is not
+       supported the text is as before. */
+    text-autospace: normal;
+  }
+  /* Never inside code, where a space that is not in the source misleads; and
+     not in a date, which the design sets solid ("12月6日") — browsers offer
+     the gap only all-or-nothing, numerals included. */
+  :where(pre, code, kbd, samp, time, .date) {
+    text-autospace: no-autospace;
   }
 
   /*
@@ -252,24 +315,20 @@ html[data-page="reader"][data-paired][data-reader-mode="both"] {
  */
 @layer components {
   /*
-   * One band of a page's content: centred at the page measure, with the page
-   * gutter either side. Worn by `main` on a list or settings page, and by the
-   * article's title block, body and end-note.
+   * One band of an article's content — its body and notices: the text's
+   * measure, centred, with the page gutter either side and outside it, so the
+   * measure is the text's own width.
    *
-   * Not by the chrome. The header bar and the reader's toolbar span the
-   * viewport at a fixed gutter and the footer is pinned to --w-library, so they
-   * hold still while the content measure changes under them (ADR 0021).
+   * Not the toolbar, which spans the viewport at a fixed gutter so it holds
+   * still while the measure changes under it (ADR 0021).
    *
-   * Two ways to break it silently, both from something outranking this layer.
-   * Utilities win, which is deliberate — `max-w-[var(--w-narrow)]` is how the
-   * settings page narrows its column — but a stray `px-*` left on the same
-   * element replaces the gutter. Astro's scoped styles win too (they are
-   * unlayered and carry an attribute selector), so a scoped rule on a
-   * `.measure` element must set `padding-block`, never the `padding` shorthand.
+   * A scoped rule on a `.measure` element must set `padding-block`, never the
+   * `padding` shorthand: Astro's scoped styles are unlayered and outrank this,
+   * so the shorthand would silently replace the gutter.
    */
   .measure {
     width: 100%;
-    max-width: var(--w-page);
+    max-width: calc(var(--w-page) + 2 * var(--gutter));
     margin-inline: auto;
     padding-inline: var(--gutter);
   }
@@ -279,18 +338,16 @@ html[data-page="reader"][data-paired][data-reader-mode="both"] {
    * box*, but Spectral's ascent (~0.80em) far exceeds its cap height (~0.71em)
    * and "Tiro" has no descenders, so the visible letters sit well below that
    * box's middle — every pixel by which the bars overshoot the caps ended up
-   * hanging below the baseline (2.75px in the header, 1px in the footer). The
-   * bars are meant to stand *on* the baseline and overshoot upward, like
-   * ascenders. Both call sites set `items-baseline` on the parent; this must
-   * stay `baseline` or it overrides them, which is how the bug survived the
-   * first fix.
+   * hanging below the baseline. The bars are meant to stand *on* the baseline
+   * and overshoot upward, like ascenders. The wordmark sets
+   * `align-items: baseline` on its parent; this must stay `baseline` or it
+   * overrides that, which is how the bug survived the first fix.
    *
-   * Heights are set against the cap height, not copied from the mockup. The
-   * design's small logo cell runs bars at 1.20x the cap and its large cell at
-   * 1.08x; centring used to hide the difference by splitting the excess above
-   * and below, and once the bars sat on the baseline the small cell's ratio
-   * read top-heavy. These follow the large cell: 16px on a 15.0px cap here,
-   * 10px on 8.83px in the mini. Re-derive them if the wordmark's size changes.
+   * The sizes here are a default. The sidebar's and the phone bar's wordmarks
+   * (Base.astro) set the design's heights, 17px beside 23px type and 15px
+   * beside 20px — about 1.05x the cap height. Re-derive them if the wordmark's
+   * size changes. The toolbar's and the dividers' small bars are centred, not
+   * on a baseline: they stand beside no text.
    */
   .logo-bars {
     display: inline-flex;
@@ -307,52 +364,6 @@ html[data-page="reader"][data-paired][data-reader-mode="both"] {
   .logo-bars > i + i {
     background: var(--logo-accent);
   }
-  .logo-bars--mini {
-    gap: 2px;
-  }
-  .logo-bars--mini > i {
-    width: 3px;
-    height: 10px;
-    background: var(--ink-mute);
-  }
-  .logo-bars--mini > i + i {
-    background: var(--logo-accent);
-  }
-
-  .segmented {
-    display: inline-flex;
-    font-family: var(--font-ui);
-    border: 1px solid var(--rule);
-    border-radius: 6px;
-    overflow: hidden;
-    font-size: 12px;
-    line-height: 1.4;
-  }
-  .segmented > button {
-    padding: 4px 10px;
-    color: var(--ink);
-    background: transparent;
-    border: 0;
-    cursor: pointer;
-    white-space: nowrap;
-  }
-  .segmented > button + button {
-    border-left: 1px solid var(--rule);
-  }
-  .segmented > button:hover {
-    background: var(--wash);
-  }
-  .segmented > button[aria-pressed="true"] {
-    background: var(--accent-fill);
-    color: #fff;
-  }
-  .segmented--md {
-    font-size: 13px;
-  }
-  .segmented--md > button {
-    padding: 5px 12px;
-  }
-
   .pill {
     display: inline-block;
     padding: 1px 7px;
@@ -387,48 +398,6 @@ html[data-page="reader"][data-paired][data-reader-mode="both"] {
     font-family: var(--font-mono);
     font-size: 11px;
     opacity: 0.65;
-  }
-
-  .paper-dot {
-    width: 26px;
-    height: 26px;
-    border-radius: 50%;
-    border: 2px solid var(--rule);
-    cursor: pointer;
-    padding: 0;
-  }
-  .paper-dot[data-value="cream"] {
-    background: #f4efe4;
-  }
-  .paper-dot[data-value="white"] {
-    background: #fbfaf7;
-  }
-  .paper-dot[data-value="dark"] {
-    background: #1c1a17;
-  }
-  .paper-dot[aria-checked="true"] {
-    border-color: var(--accent);
-  }
-
-  .step-btn {
-    width: 30px;
-    height: 28px;
-    border: 1px solid var(--rule);
-    border-radius: 6px;
-    background: transparent;
-    color: var(--ink);
-    cursor: pointer;
-    line-height: 1;
-    padding: 0;
-  }
-  .step-btn:hover {
-    background: var(--wash);
-  }
-  .step-btn[data-step="-1"] {
-    font-size: 12px;
-  }
-  .step-btn[data-step="1"] {
-    font-size: 17px;
   }
 }
 
@@ -469,9 +438,9 @@ html[data-page="reader"][data-paired][data-reader-mode="both"] {
   letter-spacing: 0.01em;
 }
 
-/* Spectral tops out at 600 — typography's 800/700 headings would be faux-bold. */
+/* Typography's 800/700 headings are too heavy for a reading serif. */
 .prose :where(h1, h2) {
-  font-weight: 600;
+  font-weight: var(--wt-head);
 }
 
 /* Typography styles h1-h4 only, so h5/h6 inherited body size and weight and

@@ -116,3 +116,17 @@ export function buildReaderView(
     firstAnchors,
   };
 }
+
+/**
+ * The articles either side of one in a list read newest first: `newer` the
+ * one before it, `older` the one after. Both null when it is not in the list
+ * at all — an unlisted article, which must not lead anywhere a list would not.
+ */
+export function neighbors<T>(
+  items: readonly T[],
+  isSelf: (item: T) => boolean,
+): { newer: T | null; older: T | null } {
+  const at = items.findIndex(isSelf);
+  if (at === -1) return { newer: null, older: null };
+  return { newer: items[at - 1] ?? null, older: items[at + 1] ?? null };
+}

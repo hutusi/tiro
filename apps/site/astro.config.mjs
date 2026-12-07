@@ -8,15 +8,16 @@ export default defineConfig({
   // The custom domain; the generated *.pages.dev URL also still serves the site.
   site: "https://tiro.ainaive.com",
   output: "static",
-  // The tag index folded into the search page (ADR 0014); the category index
-  // has no page since ADR 0031, so its old URL goes home. Plus the shortcut to
-  // the one collection every vault has. Static output renders
+  // The category index has no page since ADR 0031, so its old URL goes home;
+  // the settings page is gone since ADR 0057, its preferences moved into the
+  // reader. Plus the shortcut to the one collection every vault has. Static
+  // output renders
   // these as meta-refresh pages; public/_redirects gives Cloudflare Pages the
   // same map as real 301s at the edge.
   redirects: {
-    "/tags/": "/search/",
     "/categories/": "/",
     "/favorites/": "/collections/favorites/",
+    "/settings/": "/",
   },
   // An unlisted article is still built and still reachable; the sitemap is
   // where it would otherwise be handed to every crawler. The reader also sends

@@ -362,15 +362,21 @@ flowchart LR
    deploys by content hash; the originals are published beside them and stay
    untouched in the vault (ADR 0049).
 
-   The site's shape follows the "Later Reader" design (ADR 0014): a paginated
-   Library at `/` and `/page/N/`, a gallery of saved sites at `/sites/` with a
-   page each at `/sites/<slug>/` (ADR 0055), a 搜索与标签 page carrying Pagefind search
-   plus every tag as a chip (`/tags/` redirects to it — `astro.config.mjs`
-   for dev and the static fallback, `public/_redirects` for Cloudflare's
-   edge; categories are reached from each article, ADR 0031), the reader, and a settings
-   page. Reading preferences — paper, text size, default layout, list view —
-   live in the browser's `localStorage` and are applied by an inline script
-   before first paint; nothing about a reader ever reaches the server.
+   The site's shape follows the 2026 redesign (ADR 0057, over ADR 0014): a
+   sidebar on every page but an article — search box, 文章 · 网站 · 合集 · 标签,
+   the categories, the paper switch — that becomes a bar and menu on a phone.
+   A library at `/` and `/page/N/`, grouped by clip day, each row with a
+   thumbnail cut from the article's lead image at build time; a gallery of
+   saved sites at `/sites/` with a page each at `/sites/<slug>/` (ADR 0055);
+   collections; every tag at `/tags/`, each tag's and category's list paged
+   under it; a search page over Pagefind and the tag list; and the reader,
+   whose Aa panel holds the reading preferences. Those — paper, text size and
+   face, column width, reader mode — live in the browser's `localStorage` and
+   are applied by an inline script before first paint; nothing about a reader
+   ever reaches the server. Type is self-hosted: Source Serif 4, Noto Serif SC
+   and LXGW WenKai Screen, the CJK faces sliced by unicode-range.
+   `astro.config.mjs` and `public/_redirects` carry the same redirects
+   (`/settings/` and `/categories/` home, `/favorites/` to its collection).
    Reading time and the status pill are derived at build time from the
    contract's existing fields (`src/lib/article-meta.ts`). The Chinese title is
    *stored* — `title_zh`, written by the processor (ADR 0016) — with the title

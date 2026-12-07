@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { PULL_QUOTE_MARK } from "@tiro/shared";
-import { buildReaderView, skipsLiftedH1 } from "../src/lib/reader.ts";
+import {
+  buildReaderView,
+  neighbors,
+  skipsLiftedH1,
+} from "../src/lib/reader.ts";
 import { renderBlockHtml } from "../src/lib/render.ts";
 
 const body = "# Title\n\nA paragraph.\n\n![img](./assets/abc.png)";
@@ -645,5 +649,30 @@ describe("a pull quote in the reader (ADR 0041)", () => {
     expect(view.kind).toBe("paired");
     if (view.kind !== "paired") return;
     expect(view.rows[1]?.translation).toContain("<blockquote>");
+  });
+});
+
+describe("neighbors", () => {
+  const list = ["c", "b", "a"];
+  test("newer is the one before, older the one after", () => {
+    expect(neighbors(list, (x) => x === "b")).toEqual({
+      newer: "c",
+      older: "a",
+    });
+    expect(neighbors(list, (x) => x === "c")).toEqual({
+      newer: null,
+      older: "b",
+    });
+    expect(neighbors(list, (x) => x === "a")).toEqual({
+      newer: "b",
+      older: null,
+    });
+  });
+
+  test("an item not in the list has none", () => {
+    expect(neighbors(list, (x) => x === "z")).toEqual({
+      newer: null,
+      older: null,
+    });
   });
 });

@@ -13,10 +13,8 @@ const articles = await getArticles();
   <Library
     articles={slicePage(articles, 1)}
     heading={STRINGS.library.title}
-    pager={{
-      current: 1,
-      last: pageCount(articles.length),
-      total: articles.length,
-    }}
+    subtitle={STRINGS.library.subtitle}
+    byDay
+    pager={{ current: 1, last: pageCount(articles.length) }}
   />
 </Base>

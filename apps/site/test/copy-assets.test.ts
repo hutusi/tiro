@@ -17,7 +17,11 @@ import {
   copyAssets,
   isAnimatedPng,
 } from "../scripts/copy-assets.ts";
-import { resetAssetManifest, servedCopy } from "../src/lib/asset-manifest.ts";
+import {
+  resetAssetManifest,
+  servedCopy,
+  servedThumb,
+} from "../src/lib/asset-manifest.ts";
 
 let root: string;
 let articlesDir: string;
@@ -225,6 +229,89 @@ describe("servedCopy", () => {
 
   test("serves originals when no manifest is named", () => {
     expect(servedCopy("/vault-assets/a/wide.png")).toBeNull();
+  });
+});
+
+describe("list thumbnails", () => {
+  // 240x180 of noise is ~130 KB: under DERIVE_OVER_BYTES and narrower than
+  // DERIVED_WIDTH, so only the thumbnail is made, never the 1600px copy.
+  test("a lead image gets a 144px square the list serves", async () => {
+    asset("a", "photo#one.png", await photo(240, 180));
+    const result = await copyAssets({
+      ...options(),
+      thumbs: ["/vault-assets/a/photo%23one.png"],
+    });
+
+    const thumb = join(root, "public/vault-assets/a/photo#one.png.thumb.webp");
+    const meta = await sharp(thumb).metadata();
+    expect([meta.format, meta.width, meta.height]).toEqual(["webp", 144, 144]);
+    expect(manifest()["thumb:a/photo#one.png"]).toEqual({
+      width: 144,
+      height: 144,
+    });
+    expect(result).toMatchObject({ thumbs: 1, encoded: 1, derived: 0 });
+
+    process.env.TIRO_ASSET_MANIFEST = join(root, ".tiro/assets.json");
+    resetAssetManifest();
+    expect(servedThumb("/vault-assets/a/photo%23one.png")).toBe(
+      "/vault-assets/a/photo%23one.png.thumb.webp",
+    );
+    expect(servedThumb("/vault-assets/a/other.png")).toBeNull();
+  });
+
+  test("a second run takes the thumbnail from the cache", async () => {
+    asset("a", "pic.png", await photo(240, 180));
+    const thumbs = ["/vault-assets/a/pic.png"];
+    await copyAssets({ ...options(), thumbs });
+    const again = await copyAssets({ ...options(), thumbs });
+    expect(again).toMatchObject({ thumbs: 1, encoded: 0 });
+  });
+
+  test("the cache drops thumbnails no lead image needs any more", async () => {
+    asset("a", "pic.png", await photo(240, 180));
+    await copyAssets({ ...options(), thumbs: ["/vault-assets/a/pic.png"] });
+    await copyAssets(options());
+    const cached = readdirSync(join(root, ".tiro/derivatives"), {
+      recursive: true,
+    }).filter((name) => String(name).endsWith(".webp"));
+    expect(cached).toEqual([]);
+  });
+
+  test("a lead image with no copied original, or an animation, gets none", async () => {
+    asset("a", "moving.png", animate(await photo(240, 180)));
+    const result = await copyAssets({
+      ...options(),
+      thumbs: ["/vault-assets/a/moving.png", "/vault-assets/gone/pic.png"],
+    });
+    expect(result.thumbs).toBe(0);
+    expect(manifest()).toEqual({});
+  });
+
+  // The original's name fits the filesystem's 255 bytes; with `.thumb.webp`
+  // appended the thumbnail's does not, so placing it fails after encoding.
+  test("a thumbnail that cannot be placed is skipped, not fatal", async () => {
+    const file = `${"a".repeat(246)}.png`;
+    asset("a", file, await photo(240, 180));
+    const result = await copyAssets({
+      ...options(),
+      thumbs: [`/vault-assets/a/${file}`],
+    });
+    expect(result.thumbs).toBe(0);
+    expect(manifest()).toEqual({});
+    expect(readdirSync(join(root, "public/vault-assets/a"))).toEqual([file]);
+    expect(String(warn.mock.calls.at(-1)?.[0])).toContain("thumbnail");
+  });
+
+  test("dev makes none, and serves originals", async () => {
+    asset("a", "pic.png", await photo(240, 180));
+    await copyAssets({
+      ...options(false),
+      thumbs: ["/vault-assets/a/pic.png"],
+    });
+    expect(readdirSync(join(root, "public/vault-assets/a"))).toEqual([
+      "pic.png",
+    ]);
+    expect(servedThumb("/vault-assets/a/pic.png")).toBeNull();
   });
 });
 

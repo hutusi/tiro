@@ -3,35 +3,40 @@
  * The paper switch — three swatches, one selected. Pure presentation plus a
  * tiny inline script that talks to `tiroPrefs` (Base.astro); every instance on
  * a page stays in sync through the `tiro:prefs` event that script dispatches.
+ *
+ * Two looks from the design (ADR 0057): `dots`, the sidebar's and the phone
+ * menu's row of swatches after a 纸色 label, and `buttons`, the reader panel's
+ * three labelled buttons that share its width.
  */
 import { PAPERS } from "../lib/prefs.ts";
 import { STRINGS } from "../lib/strings.ts";
 
 interface Props {
-  /** Display and placement classes — the header passes `ml-auto hidden
-   * sm:flex` so the switch drops out where the nav needs the room. */
+  variant?: "dots" | "buttons";
   class?: string;
 }
-const { class: className = "flex" } = Astro.props;
-const t = STRINGS.settings.paper;
+const { variant = "dots", class: className } = Astro.props;
+const t = STRINGS.paper;
 ---
 
 <div
-  class:list={["paper-dots items-center gap-2", className]}
+  class:list={["paper-dots", `paper-dots--${variant}`, className]}
   role="radiogroup"
   aria-label={t.label}
 >
+  {variant === "dots" && <span class="paper-label">{t.label}</span>}
   {
     PAPERS.map((paper) => (
       <button
         type="button"
         role="radio"
-        class="paper-dot"
         data-value={paper}
         aria-checked="false"
-        aria-label={t.options[paper]}
-        title={t.options[paper]}
-      />
+        aria-label={`${t.label}：${t.options[paper]}`}
+      >
+        <span class="swatch" aria-hidden="true" />
+        {variant === "buttons" && t.options[paper]}
+      </button>
     ))
   }
 </div>
@@ -55,3 +60,79 @@ const t = STRINGS.settings.paper;
     sync();
   }
 </script>
+
+<style>
+  .paper-dots {
+    display: flex;
+    align-items: center;
+    font-family: var(--font-ui);
+  }
+  .paper-label {
+    margin-right: 4px;
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+  button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    cursor: pointer;
+  }
+  .swatch {
+    display: block;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px var(--line-2);
+  }
+  [data-value="white"] .swatch {
+    background: #ffffff;
+  }
+  [data-value="cream"] .swatch {
+    background: #f1eadb;
+  }
+  [data-value="dark"] .swatch {
+    background: #1e1b16;
+  }
+  /* The selected swatch is ringed in the accent, with a gap of page colour so
+     the ring reads as a ring on every paper — the white swatch on white paper
+     included. */
+  [aria-checked="true"] .swatch {
+    box-shadow:
+      0 0 0 2px var(--bg),
+      0 0 0 3.5px var(--accent);
+  }
+
+  .paper-dots--dots button {
+    width: 40px;
+    height: 40px;
+  }
+
+  .paper-dots--buttons {
+    gap: 8px;
+  }
+  .paper-dots--buttons button {
+    flex: 1;
+    gap: 8px;
+    min-height: 44px;
+    border: 1px solid var(--line-2);
+    border-radius: 8px;
+    font-size: 13px;
+  }
+  .paper-dots--buttons .swatch {
+    width: 14px;
+    height: 14px;
+  }
+  /* The panel's buttons sit on the raised surface, not the page: ring the gap
+     in that. */
+  .paper-dots--buttons [aria-checked="true"] .swatch {
+    box-shadow:
+      0 0 0 2px var(--raised),
+      0 0 0 3.5px var(--accent);
+  }
+</style>

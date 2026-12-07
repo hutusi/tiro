@@ -1,25 +1,27 @@
 ---
 /**
- * 搜索与标签: full-text search over the Pagefind index plus every tag as a
- * chip. Categories are not listed here (ADR 0031): each article links its own.
- * The results UI is ours, over Pagefind's JS API rather
- * than PagefindUI — the design's result item (mono domain · date, title,
- * Chinese title) is not something PagefindUI's template can render, and the
- * index's own meta comes from `data-pagefind-meta` in the reader's title block.
+ * 搜索 (ADR 0057): one box, searching the Pagefind index for articles and
+ * saved sites and the tag list for tags. The results UI is ours, over
+ * Pagefind's JS API rather than PagefindUI, so a result is drawn as the
+ * library draws a row — picture, meta, titles, the matching passage — from
+ * the `data-pagefind-meta` the reader and the site page declare.
+ *
+ * Tags are matched here, not by Pagefind: the whole list is on the page, a
+ * few dozen KB, and a tag is found by its name rather than by relevance. A
+ * query that starts with `#` searches the tags alone.
  */
 import Base from "../layouts/Base.astro";
-import { type ArticleGroup, tagIndex } from "../lib/articles.ts";
-import { allTagsLabel, resultsLabel, STRINGS } from "../lib/strings.ts";
+import { tagIndex } from "../lib/articles.ts";
+import { resultsLabel, STRINGS } from "../lib/strings.ts";
 
-/** Articles and saved sites alike: a tag's size is everything listed under it. */
-const size = (group: ArticleGroup): number =>
-  group.articles.length + group.sites.length;
-const byCount = (a: ArticleGroup, b: ArticleGroup): number =>
-  size(b) - size(a) || a.label.localeCompare(b.label, "zh");
-const tags = (await tagIndex()).sort(byCount);
-// The long tail folds away behind a summary; the most used stay in view.
-const TOP_TAGS = 30;
 const t = STRINGS.search;
+const tags = (await tagIndex())
+  .map((group) => ({
+    l: group.label,
+    h: `/tags/${group.slug}/`,
+    n: group.articles.length + group.sites.length,
+  }))
+  .sort((a, b) => b.n - a.n || a.l.localeCompare(b.l, "zh"));
 // The index is written by `pagefind --site dist` after the build, so in
 // `astro dev` it is missing by design. In production a missing or broken
 // index is a fault, and the reader should not be told about dev mode.
@@ -27,110 +29,344 @@ const notice = import.meta.env.DEV ? t.devNotice : t.unavailable;
 ---
 
 <Base title={t.title}>
-  <form role="search" onsubmit="return false">
-    <label for="q" class="sr-only">{t.title}</label>
-    <input
-      id="q"
-      type="search"
-      autocomplete="off"
-      autofocus
-      placeholder={t.placeholder}
-      class="w-full border-0 border-b border-rule bg-transparent px-0 pt-2 pb-3.5 text-[30px] font-normal text-ink outline-none placeholder:text-ink-mute focus:border-ink-soft"
-    />
-  </form>
+  <div class="search-page">
+    <form role="search" class="box" onsubmit="return false">
+      <span class="box-icon" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24">
+          <circle
+            cx="11"
+            cy="11"
+            r="6.5"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"></circle>
+          <path
+            d="M16 16 L20.5 20.5"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"></path>
+        </svg>
+      </span>
+      <label for="q" class="sr-only">{t.title}</label>
+      <input
+        id="q"
+        type="search"
+        autocomplete="off"
+        autofocus
+        placeholder={t.placeholder}
+      />
+      <button type="button" id="q-clear" aria-label={t.clear} hidden>
+        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M6 6 L18 18 M18 6 L6 18"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"></path>
+        </svg>
+      </button>
+    </form>
 
-  <section class="mt-[22px]" aria-label={t.tags}>
-    <div class="flex flex-wrap gap-2">
-      {
-        tags.slice(0, TOP_TAGS).map((tag) => (
-          <a class="chip" href={`/tags/${tag.slug}/`}>
-            {tag.label}
-            <span class="count">{size(tag)}</span>
-          </a>
-        ))
-      }
-    </div>
-    {
-      tags.length > TOP_TAGS && (
-        <details class="mt-2">
-          <summary class="chip cursor-pointer list-none marker:content-none">
-            {allTagsLabel(tags.length)}
-          </summary>
-          <div class="mt-2 flex flex-wrap gap-2">
-            {tags.slice(TOP_TAGS).map((tag) => (
-              <a class="chip" href={`/tags/${tag.slug}/`}>
-                {tag.label}
-                <span class="count">{size(tag)}</span>
-              </a>
-            ))}
-          </div>
-        </details>
-      )
-    }
-  </section>
+    <section id="tag-matches" aria-labelledby="tag-heading">
+      <h2
+        id="tag-heading"
+        class="label"
+        data-idle={t.popularTags}
+        data-busy={t.tags}
+      >
+        {t.popularTags}
+      </h2>
+      <div class="chips" id="tag-chips">
+        {
+          tags.slice(0, 20).map((tag) => (
+            <a class="chip" href={tag.h}>
+              <span>
+                <span class="hash">#</span>
+                {tag.l}
+              </span>
+              <span class="n">{tag.n}</span>
+            </a>
+          ))
+        }
+      </div>
+    </section>
 
-  <p
-    id="search-count"
-    class="mt-9 mb-2 font-ui text-[13px] text-ink-mute"
-    hidden
-  >
-  </p>
-  <ol id="search-results" class="m-0 list-none p-0"></ol>
-  <button id="search-more" type="button" class="chip mt-5" hidden></button>
-  <p id="search-notice" hidden class="mt-9 font-ui text-sm text-ink-mute">
-    {notice}
-  </p>
+    <section id="article-matches" aria-labelledby="results-heading" hidden>
+      <h2 id="results-heading" class="label label--ruled">
+        {t.articles}<span id="search-count"></span>
+      </h2>
+      <ol id="search-results"></ol>
+      <p id="search-none" class="quiet" hidden>{t.noResults}</p>
+      <button id="search-more" type="button" class="more" hidden></button>
+    </section>
+
+    <p id="search-notice" class="quiet" hidden>{notice}</p>
+    <p class="quiet">{t.hint}</p>
+  </div>
 </Base>
 
-<!-- Global: the result items are created by the script below, out of reach of
-     Astro's scoped selectors. Raw tokens (--rule…), never --color-*. -->
-<style is:global>
-  #search-results > li {
-    padding: 18px 0;
-    border-bottom: 1px solid var(--rule);
+<style>
+  .search-page {
+    display: flex;
+    flex-direction: column;
+    gap: 40px;
   }
-  #search-results > li > a {
-    display: block;
-    color: inherit;
-    text-decoration: none;
+  .box {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-bottom: 12px;
+    border-bottom: 1.5px solid var(--ink);
   }
-  #search-results > li > a:hover .result-title {
-    color: var(--accent);
+  .box-icon {
+    display: flex;
+    color: var(--ink-3);
   }
-  #search-results .result-meta {
-    margin: 0 0 4px;
-    font-family: var(--font-mono);
-    font-size: 12px;
-    letter-spacing: 0.02em;
-    color: var(--ink-mute);
+  .box input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    font-family: var(--font-zh);
+    font-size: 30px;
+    font-weight: var(--wt-body);
+    color: var(--ink);
   }
-  #search-results .result-title {
-    margin: 0 0 2px;
-    font-size: 19px;
-    font-weight: 500;
-    line-height: 1.3;
+  .box input::placeholder {
+    color: var(--ink-3);
   }
-  #search-results .result-zh {
+  .box input::-webkit-search-cancel-button {
+    display: none;
+  }
+  #q-clear {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--ink-3);
+    cursor: pointer;
+  }
+  #q-clear[hidden] {
+    display: none;
+  }
+  #q-clear:hover {
+    color: var(--ink);
+  }
+  section {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  section[hidden] {
+    display: none;
+  }
+  #article-matches {
+    gap: 0;
+  }
+  .label {
     margin: 0;
+    font-family: var(--font-ui);
+    font-size: 12.5px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    color: var(--ink-3);
+  }
+  .label--ruled {
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--line-2);
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .chips :global(.chip) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--surf);
     font-family: var(--font-zh);
     font-size: 14px;
-    color: var(--ink-soft);
+    color: var(--ink);
+    text-decoration: none;
   }
-  #search-results .result-excerpt {
-    margin: 6px 0 0;
+  .chips :global(.chip:hover) {
+    background: var(--line-2);
+  }
+  .chips :global(.hash) {
+    color: var(--accent);
+  }
+  .chips :global(.n) {
+    font-family: var(--font-ui);
+    color: var(--ink-3);
+  }
+  .quiet {
+    margin: 0;
+    font-family: var(--font-ui);
     font-size: 13px;
-    line-height: 1.7;
-    color: var(--ink-soft);
+    line-height: 1.6;
+    color: var(--ink-3);
   }
-  #search-results mark {
-    background: var(--selection);
-    color: #1e1b16;
+  #search-none {
+    padding-top: 24px;
+  }
+  .more {
+    align-self: flex-start;
+    min-height: 44px;
+    margin-top: 16px;
+    padding: 0 16px;
+    border: 1px solid var(--line-2);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--ink-2);
+    font-family: var(--font-ui);
+    font-size: 13.5px;
+    cursor: pointer;
+  }
+  .more:hover {
+    color: var(--ink);
+  }
+  .more[hidden] {
+    display: none;
+  }
+  @media (max-width: 47.99rem) {
+    .search-page {
+      gap: 28px;
+    }
+    .box input {
+      font-size: 24px;
+    }
+  }
+</style>
+
+<!-- Global: the result rows are created by the script below, out of reach of
+     Astro's scoped selectors. The library row's look (ArticleItem.astro),
+     drawn from Pagefind's meta instead of the frontmatter. -->
+<style is:global>
+  #search-results {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  #search-results > li {
+    position: relative;
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr);
+    column-gap: 18px;
+    padding: 24px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  #search-results .tile {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    box-sizing: border-box;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surf);
+    object-fit: cover;
+    font-family: var(--font-serif);
+    font-size: 20px;
+    color: var(--ink-2);
+  }
+  #search-results .body {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+  }
+  #search-results .meta,
+  #search-results .terms {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0;
+    font-family: var(--font-ui);
+    font-size: 12.5px;
+    color: var(--ink-3);
+  }
+  #search-results .meta > * + *::before {
+    content: "·";
+    margin-right: 6px;
+  }
+  #search-results .terms {
+    gap: 6px 14px;
+    margin-top: 4px;
+  }
+  #search-results .category {
+    color: var(--accent);
+  }
+  #search-results .title {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: 21px;
+    line-height: 1.3;
+    font-weight: var(--wt-head);
+    letter-spacing: -0.005em;
+    text-wrap: pretty;
+  }
+  #search-results .title a {
+    color: var(--ink);
+    text-decoration: none;
+  }
+  #search-results .title a::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  #search-results li:hover .title a {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+  #search-results .title-zh {
+    margin: 0;
+    font-family: var(--font-zh);
+    font-size: 15px;
+    line-height: 1.6;
+    font-weight: var(--wt-body);
+    color: var(--ink-2);
+  }
+  #search-results .excerpt {
+    margin: 4px 0 0;
+    font-family: var(--font-zh);
+    font-size: 14.5px;
+    line-height: 1.75;
+    font-weight: var(--wt-body);
+    color: var(--ink-2);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  #search-results mark,
+  #tag-chips mark {
+    padding: 0 1px;
     border-radius: 2px;
+    background: var(--mark);
+    color: inherit;
+  }
+  #search-count::before {
+    content: " · ";
+  }
+  #search-count:empty::before {
+    content: none;
   }
 </style>
 
 <script
   define:vars={{
+    TAGS: tags,
     T: {
       results: resultsLabel(0).replace(/^0\s*/, ""),
       site: STRINGS.sites.badge,
@@ -142,17 +378,28 @@ const notice = import.meta.env.DEV ? t.devNotice : t.unavailable;
 >
   {
     const input = document.getElementById("q");
+    const clearButton = document.getElementById("q-clear");
     const count = document.getElementById("search-count");
+    const articles = document.getElementById("article-matches");
     const list = document.getElementById("search-results");
+    const none = document.getElementById("search-none");
     const more = document.getElementById("search-more");
     const notice = document.getElementById("search-notice");
+    const tagSection = document.getElementById("tag-matches");
+    const tagHeading = document.getElementById("tag-heading");
+    const chips = document.getElementById("tag-chips");
     // Result bodies load lazily (`result.data()`), so a broad query shows the
     // first page and a button for the rest rather than fetching every match.
     const PAGE = 30;
+    // How many matching tags to show beside articles; a `#` query, which is
+    // about nothing but tags, shows them all.
+    const TAG_LIMIT = 12;
+    const POPULAR = 20;
 
     // Pagefind's bundle is written by `pagefind --site dist` after the build,
     // so in `astro dev` the import rejects and the notice explains why. In
-    // production the same notice says search is unavailable.
+    // production the same notice says search is unavailable — for articles;
+    // tags still work, since they are on the page.
     let pagefind = null;
     const ready = (async () => {
       try {
@@ -161,7 +408,6 @@ const notice = import.meta.env.DEV ? t.devNotice : t.unavailable;
         await pagefind.init();
       } catch {
         notice.hidden = false;
-        input.disabled = true;
       }
     })();
 
@@ -171,37 +417,98 @@ const notice = import.meta.env.DEV ? t.devNotice : t.unavailable;
       if (text !== undefined) node.textContent = text;
       return node;
     };
-    const render = (result) => {
-      const item = el("li");
-      const link = el("a");
-      link.href = result.url;
-      link.append(
-        el(
-          "p",
-          "result-meta",
-          // A saved site's page says what it is (ADR 0055), so a result is
-          // never taken for an article to read.
-          [
-            result.meta.kind === "site" ? T.site : null,
-            result.meta.domain,
-            result.meta.date,
-          ]
-            .filter(Boolean)
-            .join(" · "),
-        ),
-        el("h2", "result-title", result.meta.title),
+
+    // The tags whose names hold the query, most used first, with the matched
+    // part marked as Pagefind marks a passage.
+    const showTags = (query, all) => {
+      const q = query.toLowerCase();
+      const matches =
+        q === ""
+          ? TAGS.slice(0, POPULAR)
+          : TAGS.filter((tag) => tag.l.toLowerCase().includes(q));
+      // The limit is for a query's matches only. With nothing typed the
+      // matches are already the popular few, all of which the page showed
+      // before anything was typed.
+      const shown = all || q === "" ? matches : matches.slice(0, TAG_LIMIT);
+      tagHeading.textContent =
+        q === "" ? tagHeading.dataset.idle : tagHeading.dataset.busy;
+      tagSection.hidden = shown.length === 0;
+      chips.replaceChildren(
+        ...shown.map((tag) => {
+          const chip = el("a", "chip");
+          chip.href = tag.h;
+          const name = el("span");
+          name.append(el("span", "hash", "#"));
+          const at = q === "" ? -1 : tag.l.toLowerCase().indexOf(q);
+          if (at === -1) {
+            name.append(tag.l);
+          } else {
+            name.append(
+              tag.l.slice(0, at),
+              el("mark", "", tag.l.slice(at, at + q.length)),
+              tag.l.slice(at + q.length),
+            );
+          }
+          chip.append(name, el("span", "n", String(tag.n)));
+          return chip;
+        }),
       );
-      if (result.meta.title_zh) {
-        const zh = el("p", "result-zh", result.meta.title_zh);
-        zh.lang = "zh-CN";
-        link.append(zh);
+    };
+
+    const render = (result) => {
+      const m = result.meta;
+      const item = el("li");
+      let tile;
+      if (m.thumb) {
+        tile = el("img", "tile");
+        tile.src = m.thumb;
+        tile.alt = "";
+        tile.loading = "lazy";
+      } else {
+        tile = el(
+          "span",
+          "tile",
+          (m.domain ?? "")
+            .replace(/^www\./, "")
+            .slice(0, 1)
+            .toUpperCase(),
+        );
+        tile.setAttribute("aria-hidden", "true");
       }
-      const excerpt = el("p", "result-excerpt");
+      const body = el("div", "body");
+      const meta = el("p", "meta");
+      // A saved site's page says what it is (ADR 0055), so a result is never
+      // taken for an article to read.
+      for (const part of [
+        m.kind === "site" ? T.site : null,
+        m.domain,
+        m.minutes,
+        m.date,
+      ]) {
+        if (part) meta.append(el("span", "", part));
+      }
+      const title = el("h3", "title");
+      const link = el("a", "", m.title);
+      link.href = result.url;
+      title.append(link);
+      body.append(meta, title);
+      if (m.title_zh) {
+        const zh = el("p", "title-zh", m.title_zh);
+        zh.lang = "zh-CN";
+        body.append(zh);
+      }
+      const excerpt = el("p", "excerpt");
       // Pagefind escapes indexed text and adds only <mark>; nothing else is
       // ever injected as HTML on this page.
       excerpt.innerHTML = result.excerpt;
-      link.append(excerpt);
-      item.append(link);
+      body.append(excerpt);
+      if (m.category || m.tags) {
+        const terms = el("p", "terms");
+        if (m.category) terms.append(el("span", "category", m.category));
+        if (m.tags) terms.append(el("span", "", m.tags));
+        body.append(terms);
+      }
+      item.append(tile, body);
       return item;
     };
 
@@ -261,7 +568,9 @@ const notice = import.meta.env.DEV ? t.devNotice : t.unavailable;
 
     const clear = () => {
       list.replaceChildren();
-      count.hidden = true;
+      count.textContent = "";
+      articles.hidden = true;
+      none.hidden = true;
       more.hidden = true;
       more.disabled = false;
       rest = null;
@@ -269,10 +578,19 @@ const notice = import.meta.env.DEV ? t.devNotice : t.unavailable;
 
     input.addEventListener("input", async () => {
       const id = ++request;
+      const raw = input.value.trim();
+      clearButton.hidden = input.value === "";
+      // `#` asks for tags alone: every match, and no article search.
+      const tagsOnly = raw.startsWith("#");
+      const term = tagsOnly ? raw.slice(1).trim() : raw;
+      showTags(term, tagsOnly && term !== "");
+      if (tagsOnly || term === "") {
+        clear();
+        return;
+      }
       await ready;
       if (id !== request) return;
-      const term = input.value.trim();
-      if (pagefind === null || term === "") {
+      if (pagefind === null) {
         clear();
         return;
       }
@@ -285,15 +603,29 @@ const notice = import.meta.env.DEV ? t.devNotice : t.unavailable;
         // was open. The same retry as a page of results that failed.
         if (id !== request) return;
         clear();
+        articles.hidden = false;
         failed = id;
         more.textContent = T.retry;
         more.hidden = false;
         return;
       }
       if (response === null || id !== request) return;
+      articles.hidden = false;
       count.textContent = `${response.results.length} ${T.results}`;
-      count.hidden = false;
+      none.hidden = response.results.length > 0;
+      if (response.results.length === 0) {
+        list.replaceChildren();
+        more.hidden = true;
+        rest = null;
+        return;
+      }
       await showPage(response.results, 0, id);
+    });
+
+    clearButton.addEventListener("click", () => {
+      input.value = "";
+      input.dispatchEvent(new Event("input"));
+      input.focus();
     });
 
     more.addEventListener("click", () => {

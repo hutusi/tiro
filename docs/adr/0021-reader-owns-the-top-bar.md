@@ -1,9 +1,10 @@
 # ADR 0021: The article's toolbar owns the top bar; chrome stays viewport-fixed
 
 Status: accepted (2026-09). Supersedes the *sticky toolbar under a sticky
-header* half of ADR 0014's reader description; everything else in ADR 0014
-stands — the palette, the type pairing, the reader's grid rows, the two reading
-measures and which of them is on the Settings dial.
+header* half of ADR 0014's reader description. Since ADR 0057 (2026-12) there
+is no site header at all — the chrome is a sidebar, and an article has none —
+so the header half here is history; the toolbar owning the top of an article,
+and the chrome spanning the viewport at a fixed gutter, still stand.
 
 ## Context
 

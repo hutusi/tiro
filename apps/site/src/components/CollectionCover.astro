@@ -64,8 +64,8 @@ const loading = eager ? "eager" : "lazy";
     max-height: var(--cover-max-height, none);
     overflow: hidden;
     /* The seams between tiles are this, showing through the gap. */
-    gap: 2px;
-    background: var(--field);
+    gap: 3px;
+    background: var(--bg);
   }
   .cover img {
     display: block;
@@ -96,9 +96,9 @@ const loading = eager ? "eager" : "lazy";
       repeating-linear-gradient(
         to bottom,
         transparent 0 23px,
-        var(--rule) 23px 24px
+        var(--line-2) 23px 24px
       ),
-      var(--chip);
+      var(--surf);
   }
   .glyph {
     display: flex;
@@ -106,13 +106,13 @@ const loading = eager ? "eager" : "lazy";
     align-items: center;
     /* The glyph's own box, so the rules do not run through the character. */
     padding: 0.14em 0.22em 0.18em;
-    background: var(--field);
+    background: var(--raised);
     border-radius: 4px;
     font-family: var(--font-serif);
     font-size: var(--cover-glyph, 64px);
-    font-weight: 500;
+    font-weight: var(--wt-body);
     line-height: 1;
-    color: var(--ink-soft);
+    color: var(--ink-2);
   }
   /* A short accent rule under the character, like a bookplate. */
   .glyph::after {

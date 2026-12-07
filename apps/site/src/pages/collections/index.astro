@@ -8,26 +8,81 @@ const collections = await getCollections();
 const t = STRINGS.collections;
 ---
 
-<Base title={t.title}>
-  <h1 class="mb-7 text-[34px] font-medium tracking-[-0.01em]">{t.title}</h1>
+<Base title={t.title} description={t.subtitle} width="grid">
+  <div class="page">
+    <header class="head">
+      <div class="head-line">
+        <h1>{t.title}</h1>
+        {
+          collections.length > 0 && (
+            <span class="count">{collections.length}</span>
+          )
+        }
+      </div>
+      <p class="subtitle">{t.subtitle}</p>
+    </header>
 
-  {collections.length === 0 && <p class="text-ink-soft">{t.empty}</p>}
+    {collections.length === 0 && <p class="subtitle">{t.empty}</p>}
 
-  <ul class="gallery m-0 list-none p-0">
-    {
-      collections.map((collection) => (
-        <CollectionCard collection={collection} />
-      ))
-    }
-  </ul>
+    <ul class="gallery">
+      {
+        collections.map((collection) => (
+          <CollectionCard collection={collection} />
+        ))
+      }
+    </ul>
+  </div>
 </Base>
 
 <style>
-  /* `auto-fill` over the library width, like the article cards: one column
-     on a phone, two or three on a desktop, four only on the widest setting. */
+  .page {
+    display: flex;
+    flex-direction: column;
+    gap: 40px;
+  }
+  .head {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .head-line {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+  }
+  h1 {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: 34px;
+    line-height: 1.2;
+    font-weight: var(--wt-head);
+    letter-spacing: 0.02em;
+  }
+  .count {
+    font-family: var(--font-serif);
+    font-size: 20px;
+    color: var(--ink-3);
+  }
+  .subtitle {
+    margin: 0;
+    font-family: var(--font-ui);
+    font-size: 13.5px;
+    color: var(--ink-3);
+  }
   .gallery {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-    gap: 20px;
+    grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+    gap: 40px 32px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  @media (max-width: 47.99rem) {
+    .page {
+      gap: 28px;
+    }
+    h1 {
+      font-size: 28px;
+    }
   }
 </style>
