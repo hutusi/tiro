@@ -91,7 +91,6 @@ const sections: { title: string | null; members: Member[] }[] = byDay
       },
     ].filter((section) => section.members.length > 0));
 const isEmpty = sections.every((section) => section.members.length === 0);
-const titled = sections.some((section) => section.title !== null);
 ---
 
 <div class="library">
@@ -159,11 +158,14 @@ the index that is not an article. */
             member.kind === "article" ? (
               <ArticleItem
                 article={member.article}
-                headingLevel={titled ? 3 : 2}
+                headingLevel={section.title === null ? 2 : 3}
                 showDate={!byDay}
               />
             ) : (
-              <ArticleItem site={member.site} headingLevel={titled ? 3 : 2} />
+              <ArticleItem
+                site={member.site}
+                headingLevel={section.title === null ? 2 : 3}
+              />
             ),
           )}
         </ol>

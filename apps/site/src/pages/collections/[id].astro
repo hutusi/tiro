@@ -41,7 +41,6 @@ const sections = collection.sections.map((section) => ({
   title: section.title,
   members: section.members.map((member) => ({ member, number: next++ })),
 }));
-const titled = sections.some((section) => section.title !== null);
 ---
 
 <Base
@@ -120,14 +119,14 @@ const titled = sections.some((section) => section.title !== null);
                   article={member.article}
                   number={number}
                   clamp={false}
-                  headingLevel={titled ? 3 : 2}
+                  headingLevel={section.title === null ? 2 : 3}
                 />
               ) : (
                 <ArticleItem
                   site={member.site}
                   number={number}
                   clamp={false}
-                  headingLevel={titled ? 3 : 2}
+                  headingLevel={section.title === null ? 2 : 3}
                 />
               ),
             )}
