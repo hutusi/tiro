@@ -560,6 +560,29 @@ const preloadFonts = [sourceSerifLatin, spectral600];
         </div>
       )
     }
+    <script is:inline>
+      {
+        // The menu is a popover, which is not modal: with it open, Tab
+        // runs on past its last link into the page it covers. The page
+        // is inert while it is open, so focus stays where the reader
+        // can see it. And a menu opened on a phone stays open when the
+        // window widens past the bar that opened it — a rotated phone —
+        // so it closes there, releasing the scroll lock with it.
+        const menu = document.getElementById("site-menu");
+        const page = document.querySelector(".shell > main");
+        if (menu !== null && page !== null) {
+          menu.addEventListener("toggle", (event) => {
+            page.inert = event.newState === "open";
+          });
+          const wide = matchMedia("(min-width: 48rem)");
+          wide.addEventListener("change", () => {
+            if (wide.matches && menu.matches(":popover-open")) {
+              menu.hidePopover();
+            }
+          });
+        }
+      }
+    </script>
   </body>
 </html>
 
