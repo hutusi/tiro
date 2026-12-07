@@ -426,7 +426,10 @@ const notice = import.meta.env.DEV ? t.devNotice : t.unavailable;
         q === ""
           ? TAGS.slice(0, POPULAR)
           : TAGS.filter((tag) => tag.l.toLowerCase().includes(q));
-      const shown = all ? matches : matches.slice(0, TAG_LIMIT);
+      // The limit is for a query's matches only. With nothing typed the
+      // matches are already the popular few, all of which the page showed
+      // before anything was typed.
+      const shown = all || q === "" ? matches : matches.slice(0, TAG_LIMIT);
       tagHeading.textContent =
         q === "" ? tagHeading.dataset.idle : tagHeading.dataset.busy;
       tagSection.hidden = shown.length === 0;
