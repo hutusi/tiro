@@ -66,6 +66,8 @@ describe("termPageUrl and pagedPaths", () => {
       ["page/2", 2, 3, PAGE_SIZE],
       ["page/3", 3, 3, 1],
     ]);
+    // Every item once, in order: nothing repeated or dropped at a boundary.
+    expect(paths.flatMap((p) => p.items)).toEqual(items);
   });
 
   test("an empty list still has its first page", () => {
