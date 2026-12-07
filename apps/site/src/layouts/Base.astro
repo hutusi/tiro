@@ -117,11 +117,13 @@ const footerLinks = [
   { href: "/rss.xml", label: STRINGS.footer.rss, external: false },
   { href: "/privacy/", label: STRINGS.footer.privacy, external: false },
 ];
-// The Latin faces every page sets above the fold: the reading serif and the
-// wordmark. A font is otherwise found only once the stylesheet is parsed, and
-// the text swaps when it arrives. Both load on every page anyway, so a preload
-// adds no bytes; it starts them sooner, and Cloudflare Pages sends preloads as
-// 103 Early Hints, before the HTML. The CJK slices are left out — which of a
+// The Latin faces a page sets above the fold: the reading serif, and on
+// every page but an article the wordmark — an article has no sidebar, so no
+// wordmark, and preloading its face there would fetch a font nothing uses. A
+// font is otherwise found only once the stylesheet is parsed, and the text
+// swaps when it arrives. Each one preloaded loads on its page anyway, so a
+// preload adds no bytes; it starts them sooner, and Cloudflare Pages sends
+// preloads as 103 Early Hints, before the HTML. The CJK slices are left out — which of a
 // hundred a page needs is known only once its text is laid out — and so is
 // mono, which sets small text where a late swap barely shows.
 //
@@ -145,7 +147,9 @@ const speculationRules = JSON.stringify({
     },
   ],
 });
-const preloadFonts = [sourceSerifLatin, spectral600];
+const preloadFonts = isReader
+  ? [sourceSerifLatin]
+  : [sourceSerifLatin, spectral600];
 ---
 
 <!doctype html>
