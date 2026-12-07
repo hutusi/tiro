@@ -119,7 +119,7 @@ const { newer, older } = neighbors(
   await getArticles(),
   (other) => other.slug === article.slug,
 );
-const hasSummaryOrig = paired && meta.summaryOrig !== null;
+const hasSummaryOrig = meta.summaryOrig !== null;
 // What a search result draws its row from (ADR 0057), beside the title and
 // domain the title block already declares. In attributes, read by the
 // `key[attr]` form, so none of it joins the indexed text and a comma in a tag
@@ -768,8 +768,11 @@ const tagLinks = await Promise.all(
     font-weight: var(--wt-light);
     text-align: start;
   }
-  /* The original's summary only in 原文, and in place of the Chinese one. */
-  .sum-orig {
+  /* Side by side, the original's summary only in 原文, and in place of the
+     Chinese one. Without a pairing — an untranslated article, or the stacked
+     fallback that shows both texts — both summaries show, as both texts
+     would. */
+  .reader[data-paired] .sum-orig {
     display: none;
   }
   :global(html[data-reader-mode="original"]) .reader[data-paired] .sum-orig {
