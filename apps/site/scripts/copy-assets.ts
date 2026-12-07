@@ -345,35 +345,34 @@ export async function copyAssets(
     mkdirSync(thumbDir, { recursive: true });
     await runPooled(
       thumbJobs.map(({ key, source }) => async () => {
-        const bytes = readFileSync(source);
+        // Every step guarded, the read and the publish included: a thumbnail
+        // is decoration, and no failure making or placing one may fail the
+        // build (ADR 0049's rule). The original is already copied, and the
+        // row falls back to it.
         try {
+          const bytes = readFileSync(source);
           // A still crop of an animation would misstate it; the row serves
           // the original, which plays, at 48px.
           if (await isAnimation(encoder, bytes)) return;
-        } catch {
-          return;
-        }
-        const hash = cacheKey(bytes);
-        const cachedFile = join(thumbDir, `${hash}.webp`);
-        if (!existsSync(cachedFile)) {
-          try {
+          const hash = cacheKey(bytes);
+          const cachedFile = join(thumbDir, `${hash}.webp`);
+          if (!existsSync(cachedFile)) {
             writeFileSync(cachedFile, await encodeThumb(encoder, bytes));
             result.encoded += 1;
-          } catch (error) {
-            console.warn(
-              `could not make a thumbnail of ${key}; serving the original: ${(error as Error).message}`,
-            );
-            return;
           }
+          thumbIndex[hash] = true;
+          const slash = key.lastIndexOf("/");
+          copyFileSync(
+            cachedFile,
+            join(outRoot, key.slice(0, slash), thumbName(key.slice(slash + 1))),
+          );
+          manifest[thumbKey(key)] = { width: THUMB_SIZE, height: THUMB_SIZE };
+          result.thumbs += 1;
+        } catch (error) {
+          console.warn(
+            `could not make a thumbnail of ${key}; serving the original: ${(error as Error).message}`,
+          );
         }
-        thumbIndex[hash] = true;
-        const slash = key.lastIndexOf("/");
-        copyFileSync(
-          cachedFile,
-          join(outRoot, key.slice(0, slash), thumbName(key.slice(slash + 1))),
-        );
-        manifest[thumbKey(key)] = { width: THUMB_SIZE, height: THUMB_SIZE };
-        result.thumbs += 1;
       }),
     );
   }

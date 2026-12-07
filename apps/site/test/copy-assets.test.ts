@@ -287,6 +287,21 @@ describe("list thumbnails", () => {
     expect(manifest()).toEqual({});
   });
 
+  // The original's name fits the filesystem's 255 bytes; with `.thumb.webp`
+  // appended the thumbnail's does not, so placing it fails after encoding.
+  test("a thumbnail that cannot be placed is skipped, not fatal", async () => {
+    const file = `${"a".repeat(246)}.png`;
+    asset("a", file, await photo(240, 180));
+    const result = await copyAssets({
+      ...options(),
+      thumbs: [`/vault-assets/a/${file}`],
+    });
+    expect(result.thumbs).toBe(0);
+    expect(manifest()).toEqual({});
+    expect(readdirSync(join(root, "public/vault-assets/a"))).toEqual([file]);
+    expect(String(warn.mock.calls.at(-1)?.[0])).toContain("thumbnail");
+  });
+
   test("dev makes none, and serves originals", async () => {
     asset("a", "pic.png", await photo(240, 180));
     await copyAssets({
