@@ -6,6 +6,7 @@
     ".": "./src/index.ts",
     "./config": "./src/config.ts",
     "./documents": "./src/documents.ts",
+    "./images": "./src/images.ts",
     "./pdf": "./src/pdf.ts"
   },
   "scripts": {

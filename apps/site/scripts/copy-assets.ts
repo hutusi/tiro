@@ -36,6 +36,7 @@ import {
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { MAX_SERVED_ASSET_BYTES } from "@tiro/shared";
+import { isAnimatedPng } from "@tiro/shared/images";
 import {
   type AssetManifest,
   DERIVED_WIDTH,
@@ -144,28 +145,6 @@ function wantsCopy(file: string, path: string, bytes: number): boolean {
   if (bytes > DERIVE_OVER_BYTES) return true;
   const size = imageSize(readFileSync(path));
   return size !== null && size.width > DERIVED_WIDTH;
-}
-
-/**
- * Whether a PNG is animated (APNG): an `acTL` chunk before the first `IDAT`.
- * libvips decodes only an APNG's default image and reports no `pages` for
- * it, so the metadata check in `encode` cannot see the animation, and the
- * copy would be a still frame standing in for it.
- */
-export function isAnimatedPng(bytes: Uint8Array): boolean {
-  if (bytes.length < 16 || bytes[0] !== 0x89 || bytes[1] !== 0x50) {
-    return false;
-  }
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  let at = 8;
-  while (at + 8 <= bytes.length) {
-    const type = String.fromCharCode(...bytes.subarray(at + 4, at + 8));
-    if (type === "acTL") return true;
-    if (type === "IDAT" || type === "IEND") return false;
-    // Length, type and CRC around the chunk's data.
-    at += 12 + view.getUint32(at);
-  }
-  return false;
 }
 
 /**
