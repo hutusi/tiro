@@ -9,6 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { snapshotAssetName } from "@tiro/shared";
+import sharp from "sharp";
 import {
   findImageUrls,
   processImages,
@@ -883,6 +884,28 @@ describe("processImages, storing a PNG as WebP", () => {
       stageTimeoutMs: 900,
     });
     expect(readdirSync(dir)[0]).toMatch(/\.png$/);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  test("never runs past its deadline waiting for sharp to load", async () => {
+    const dir = tempAssetsDir();
+    const lines: string[] = [];
+    const started = Date.now();
+    const result = await processImages({
+      ...options(`![a](${base}/shot.png)`, dir),
+      stageTimeoutMs: 1050,
+      loadSharp: async () => {
+        await Bun.sleep(1500);
+        return sharp;
+      },
+      log: (line) => lines.push(line),
+    });
+    expect(Date.now() - started).toBeLessThan(1400);
+    expect(readdirSync(dir)[0]).toMatch(/\.png$/);
+    expect(result).toMatchObject({ downloaded: 1, failed: 0 });
+    expect(lines).toEqual([
+      `PNG stored as downloaded (Error: the stage's deadline came first): ${base}/shot.png`,
+    ]);
     rmSync(dir, { recursive: true, force: true });
   });
 

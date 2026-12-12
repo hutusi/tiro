@@ -40,14 +40,16 @@ export function loadSharp(): Promise<Sharp> {
  * The PNG as lossless WebP, or null to store it as downloaded.
  *
  * `getSharp` is asked only once the cheap checks pass, so an article of small
- * images never loads it; null means this host has no sharp. `seconds` is how
- * long the encode may take: it binds the encode itself (sharp's `timeout`), so
- * one huge screenshot cannot run past the stage's deadline. Throws when
- * encoding fails, which the caller logs before keeping the PNG.
+ * images never loads it; null means this host has no sharp. `deadline` is
+ * when the stage must be done, in epoch milliseconds, and binds all of it:
+ * loading sharp, reading the header and the encode (see `beforeDeadline`).
+ * Throws when encoding fails or the deadline comes first, which the caller
+ * logs before keeping the PNG.
  *
  * Declines:
  * - a PNG under `MIN_PNG_BYTES`;
  * - an animated PNG, which libvips would cut to one frame;
+ * - under a second left, before anything starts or once the header is read;
  * - bytes that are not really a PNG, whatever the server called them;
  * - a 16-bit PNG, since WebP holds 8 bits a channel;
  * - an EXIF orientation other than upright, which WebP output would drop and
@@ -67,23 +69,35 @@ export function loadSharp(): Promise<Sharp> {
 export async function losslessWebp(
   png: Uint8Array,
   getSharp: () => Promise<Sharp | null>,
-  seconds: number,
+  { deadline }: { deadline: number },
 ): Promise<Uint8Array | null> {
   if (png.byteLength < MIN_PNG_BYTES || isAnimatedPng(png)) return null;
-  if (seconds < 1) return null;
+  if (wholeSecondsLeft(deadline) < 1) return null;
+  return beforeDeadline(convert(png, getSharp, deadline), deadline);
+}
+
+async function convert(
+  png: Uint8Array,
+  getSharp: () => Promise<Sharp | null>,
+  deadline: number,
+): Promise<Uint8Array | null> {
   const sharp = await getSharp();
   if (sharp === null) return null;
   const meta = await sharp(png).metadata();
   if (meta.format !== "png" || meta.depth !== "uchar") return null;
   if ((meta.pages ?? 1) > 1 || (meta.orientation ?? 1) !== 1) return null;
   if (meta.width > WEBP_MAX_SIDE || meta.height > WEBP_MAX_SIDE) return null;
+  // Counted again now that loading sharp and reading the header have taken
+  // their share, so the encode is given only what is really left.
+  const seconds = wholeSecondsLeft(deadline);
+  if (seconds < 1) return null;
   // `ignoreIcc` stores the values as they are rather than converting them to
   // sRGB and back, and `keepIccProfile` carries the profile that says what
   // they mean. Measured exact either way at the edge of P3's gamut, but this
   // says so rather than resting on how sharp happens to round-trip.
   const webp = await sharp(png, { ignoreIcc: true })
     .keepIccProfile()
-    .timeout({ seconds: Math.min(Math.floor(seconds), MAX_TIMEOUT_SECONDS) })
+    .timeout({ seconds: Math.min(seconds, MAX_TIMEOUT_SECONDS) })
     .webp({ lossless: true, exact: true, effort: 4 })
     .toBuffer();
   if (webp.byteLength > png.byteLength * (1 - MIN_SAVING)) return null;
@@ -93,6 +107,42 @@ export async function losslessWebp(
   // no longer fits them, and the picture would be read as sRGB instead.
   if (!sameProfile(meta.icc, (await sharp(webp).metadata()).icc)) return null;
   return new Uint8Array(webp.buffer, webp.byteOffset, webp.byteLength);
+}
+
+/** sharp's `timeout` takes whole seconds, and rounding down keeps it inside
+ * the deadline. */
+function wholeSecondsLeft(deadline: number): number {
+  return Math.floor((deadline - Date.now()) / 1000);
+}
+
+/**
+ * The backstop, as `withinStage` is for the PDF stage. sharp's `timeout` is
+ * what ends an encode, but it is checked only at points in the work: it
+ * fired a tenth of a second late on the vault's slowest PNG, and a huge PNG
+ * that was slow to decode ran to the end of a one-second timeout at nearly
+ * two. Nothing bounds loading sharp or reading the header at all. So the
+ * waiting is bounded here: at the deadline the stage stops waiting and keeps
+ * the PNG. What it stopped waiting for ends on its own, an encode at its
+ * timeout, and one not yet started on finding no second left.
+ */
+async function beforeDeadline<T>(
+  work: Promise<T>,
+  deadline: number,
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      work,
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(
+          () => reject(new Error("the stage's deadline came first")),
+          Math.max(0, deadline - Date.now()),
+        );
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
 }
 
 function sameProfile(before?: Buffer, after?: Buffer): boolean {

@@ -50,9 +50,17 @@ it pays (`packages/processor/src/png-webp.ts`).
   as it came, and the stage says so once. If one encode fails, that PNG is
   stored as it came, and the stage names it. Either way the image is local
   and the article goes on.
-- **Inside the deadline.** An encode gets only the whole seconds the stage
-  has left, through sharp's own `timeout`, so a slow one ends before the
-  stage's deadline. With under a second left, the PNG is stored as it came.
+- **Inside the deadline.** With under a second left, the PNG is stored as
+  it came. An encode gets the whole seconds left through sharp's own
+  `timeout`, counted once sharp has loaded and the header has been read, so
+  those take their share first. sharp's timeout is what ends the work, but
+  it is checked only at points in it. On the vault's slowest PNG it fired a
+  tenth of a second late. A 114 MB PNG that was slow to decode ran through a
+  one-second timeout to finish at nearly two, no sooner than with none. So
+  the stage also stops waiting at its deadline, for the whole conversion,
+  loading sharp included, and stores the PNG. What it stopped waiting for
+  ends on its own: an encode at its timeout, and a conversion that had not
+  reached its encode on finding no second left.
 - **Forward only.** Nothing the vault already holds is converted. A
   reprocess leaves `./assets/<hash>.png` alone, because the stage downloads
   only hotlinks. A re-clip does download its images again, but an image the

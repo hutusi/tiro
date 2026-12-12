@@ -169,18 +169,14 @@ export async function processImages(
   const deadline = Date.now() + stageTimeoutMs;
   let totalBytes = 0;
 
-  // The PNG as WebP, or null to store it as it came. An encode gets only the
-  // whole seconds the stage has left, so it ends inside the stage's deadline.
+  // The PNG as WebP, or null to store it as it came. The conversion is bound
+  // by the stage's deadline, so it can never carry the stage past it.
   const storableWebp = async (
     png: Uint8Array,
     url: string,
   ): Promise<Uint8Array | null> => {
     try {
-      return await losslessWebp(
-        png,
-        getSharp,
-        Math.floor((deadline - Date.now()) / 1000),
-      );
+      return await losslessWebp(png, getSharp, { deadline });
     } catch (error) {
       log(`PNG stored as downloaded (${String(error)}): ${url}`);
       return null;

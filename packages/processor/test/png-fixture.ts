@@ -271,11 +271,42 @@ export async function storedPixels(image: Uint8Array): Promise<Buffer> {
 /** sharp as it is, except that every encode throws `message`: an encoder
  * failing on one image, after the checks before it have passed. */
 export function failingSharp(message: string): Sharp {
+  return encodingWith(async () => {
+    throw new Error(message);
+  });
+}
+
+/** sharp as it is, except that an encode takes far longer than any test's
+ * deadline: the encode still running when the stage's deadline comes.
+ * Reading a header, which goes through `metadata` rather than `toBuffer`,
+ * still works. It does fail in the end, so a stage that waits for it fails
+ * its test rather than hanging the run. */
+export function stallingSharp(): Sharp {
+  return encodingWith(async () => {
+    await Bun.sleep(3000);
+    throw new Error("the encode was waited for");
+  });
+}
+
+/** sharp as it is, counting the encodes it is asked for. */
+export function countingSharp(): { sharp: Sharp; encodes: () => number } {
+  let encodes = 0;
+  const counting = Object.assign((input: Uint8Array, options?: Options) => {
+    const image = sharp(input, options);
+    const encode = image.toBuffer.bind(image);
+    image.toBuffer = ((...args: Parameters<typeof encode>) => {
+      encodes += 1;
+      return encode(...args);
+    }) as typeof image.toBuffer;
+    return image;
+  }, sharp) as unknown as Sharp;
+  return { sharp: counting, encodes: () => encodes };
+}
+
+function encodingWith(encode: () => Promise<never>): Sharp {
   return Object.assign((input: Uint8Array, options?: Options) => {
     const image = sharp(input, options);
-    image.toBuffer = (async () => {
-      throw new Error(message);
-    }) as unknown as typeof image.toBuffer;
+    image.toBuffer = encode as unknown as typeof image.toBuffer;
     return image;
   }, sharp) as unknown as Sharp;
 }

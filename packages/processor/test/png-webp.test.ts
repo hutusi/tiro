@@ -8,6 +8,7 @@ import {
 } from "../src/png-webp.ts";
 import {
   animate,
+  countingSharp,
   displayP3,
   failingSharp,
   gray,
@@ -16,6 +17,7 @@ import {
   rotated,
   screenshot,
   sixteenBit,
+  stallingSharp,
   storedPixels,
   translucent,
   uncompressedTiff,
@@ -33,8 +35,11 @@ function realSharp(): { get: () => Promise<Sharp>; calls: () => number } {
   };
 }
 
-const convert = (png: Uint8Array, seconds = 30) =>
-  losslessWebp(png, realSharp().get, seconds);
+/** A deadline `ms` from now. */
+const within = (ms = 30_000) => ({ deadline: Date.now() + ms });
+
+const convert = (png: Uint8Array, ms?: number) =>
+  losslessWebp(png, realSharp().get, within(ms));
 
 describe("losslessWebp", () => {
   test("stores a screenshot as WebP holding exactly the same values", async () => {
@@ -100,9 +105,9 @@ describe("losslessWebp", () => {
         .toBuffer(),
     );
     expect(small.byteLength).toBeLessThan(MIN_PNG_BYTES);
-    expect(await losslessWebp(small, loader.get, 30)).toBeNull();
+    expect(await losslessWebp(small, loader.get, within())).toBeNull();
     expect(
-      await losslessWebp(animate(await screenshot()), loader.get, 30),
+      await losslessWebp(animate(await screenshot()), loader.get, within()),
     ).toBeNull();
     expect(loader.calls()).toBe(0);
   });
@@ -129,8 +134,37 @@ describe("losslessWebp", () => {
 
   test("declines without a second to encode in, or without sharp", async () => {
     const png = await screenshot();
-    expect(await convert(png, 0.9)).toBeNull();
-    expect(await losslessWebp(png, async () => null, 30)).toBeNull();
+    expect(await convert(png, 900)).toBeNull();
+    expect(await losslessWebp(png, async () => null, within())).toBeNull();
+  });
+
+  test("a slow load of sharp cannot carry it past the deadline", async () => {
+    const png = await screenshot();
+    const counted = countingSharp();
+    const slowly = async () => {
+      await Bun.sleep(1500);
+      return counted.sharp;
+    };
+    const started = Date.now();
+    await expect(
+      losslessWebp(png, slowly, { deadline: started + 1050 }),
+    ).rejects.toThrow("the stage's deadline came first");
+    expect(Date.now() - started).toBeLessThan(1350);
+    // Nobody is waiting any more, and once sharp does load the conversion
+    // finds no second left, so it never starts an encode.
+    await Bun.sleep(1700 - (Date.now() - started));
+    expect(counted.encodes()).toBe(0);
+  });
+
+  test("an encode still running at the deadline is not waited for", async () => {
+    const png = await screenshot();
+    const started = Date.now();
+    await expect(
+      losslessWebp(png, async () => stallingSharp(), {
+        deadline: started + 1200,
+      }),
+    ).rejects.toThrow("the stage's deadline came first");
+    expect(Date.now() - started).toBeLessThan(1500);
   });
 
   test("lets an encoder failure through for the caller to log", async () => {
@@ -138,7 +172,7 @@ describe("losslessWebp", () => {
       losslessWebp(
         await screenshot(),
         async () => failingSharp("encoder broke"),
-        30,
+        within(),
       ),
     ).rejects.toThrow("encoder broke");
   });
