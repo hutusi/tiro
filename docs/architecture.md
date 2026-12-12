@@ -328,7 +328,8 @@ flowchart LR
    - detect language (CJK-codepoint ratio, no LLM call),
    - download images into `assets/` and rewrite body URLs to relative paths
      (per-image fallback to hotlink on failure), storing a PNG as lossless
-     WebP when every pixel survives and it saves a fifth (ADR 0058),
+     WebP when every pixel and its colour profile survive and it saves a
+     fifth (ADR 0058),
    - one LLM call for a structured summary, one category (from the taxonomy in
      `config/tiro.yml`), and tags — Chinese first, in one canonical form, through
      the aliases `tiro.yml` may set (ADR 0033, ADR 0035) — written into frontmatter — and, for

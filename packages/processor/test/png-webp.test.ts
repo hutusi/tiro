@@ -10,6 +10,8 @@ import {
   animate,
   displayP3,
   failingSharp,
+  gray,
+  grayWithProfile,
   noise,
   rotated,
   screenshot,
@@ -64,6 +66,26 @@ describe("losslessWebp", () => {
     const after = (await sharp(webp).metadata()).icc;
     expect(before).toBeDefined();
     expect(after?.equals(before as Buffer)).toBe(true);
+    expect((await storedPixels(webp)).equals(await storedPixels(png))).toBe(
+      true,
+    );
+  });
+
+  test("keeps a grayscale PNG whose profile WebP cannot carry", async () => {
+    const png = await grayWithProfile();
+    expect(png.byteLength).toBeGreaterThan(MIN_PNG_BYTES);
+    const meta = await sharp(png).metadata();
+    expect(meta.channels).toBe(1);
+    expect(meta.icc).toBeDefined();
+    expect(await convert(png)).toBeNull();
+  });
+
+  test("still stores a grayscale PNG with no profile, values intact", async () => {
+    const png = await gray();
+    expect(png.byteLength).toBeGreaterThan(MIN_PNG_BYTES);
+    const webp = await convert(png);
+    if (webp === null) throw new Error("expected a WebP");
+    expect((await sharp(webp).metadata()).icc).toBeUndefined();
     expect((await storedPixels(webp)).equals(await storedPixels(png))).toBe(
       true,
     );

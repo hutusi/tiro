@@ -1,3 +1,4 @@
+import { deflateSync } from "node:zlib";
 import sharp from "sharp";
 import type { Sharp } from "../src/png-webp.ts";
 
@@ -101,6 +102,16 @@ export async function uncompressedTiff(): Promise<Bytes> {
   );
 }
 
+/** The screenshot's rows in shades of gray, as a one-channel PNG: big enough
+ * to convert, since gray holds a third of the bytes RGB does. */
+export async function gray(): Promise<Bytes> {
+  return encode(
+    sharp(screenshotPixels(1200, 800), {
+      raw: { width: 1200, height: 800, channels: 3 },
+    }).toColourspace("b-w"),
+  );
+}
+
 interface Chunk {
   type: string;
   bytes: Uint8Array;
@@ -119,6 +130,20 @@ function chunks(png: Uint8Array): Chunk[] {
     at += 12 + length;
   }
   return found;
+}
+
+/** One PNG chunk: length, type, data and the CRC over type and data. */
+function pngChunk(type: string, data: Uint8Array): Uint8Array {
+  const chunk = new Uint8Array(12 + data.length);
+  const view = new DataView(chunk.buffer);
+  view.setUint32(0, data.length);
+  chunk.set(new TextEncoder().encode(type), 4);
+  chunk.set(data, 8);
+  view.setUint32(
+    8 + data.length,
+    Bun.hash.crc32(chunk.subarray(4, 8 + data.length)),
+  );
+  return chunk;
 }
 
 /** `extra` inserted right after the PNG's `IHDR`, CRCs and all. */
@@ -156,14 +181,85 @@ export async function displayP3(): Promise<Bytes> {
 /** The PNG made animated, as an APNG encoder writes it: an `acTL` chunk
  * (two frames, looping) between `IHDR` and the image data. */
 export function animate(png: Uint8Array): Bytes {
-  const chunk = new Uint8Array(20);
-  const view = new DataView(chunk.buffer);
-  view.setUint32(0, 8);
-  chunk.set(new TextEncoder().encode("acTL"), 4);
-  view.setUint32(8, 2);
-  view.setUint32(12, 0);
-  view.setUint32(16, Bun.hash.crc32(chunk.subarray(4, 16)));
-  return afterHeader(png, chunk);
+  const control = new Uint8Array(8);
+  new DataView(control.buffer).setUint32(0, 2);
+  return afterHeader(png, pngChunk("acTL", control));
+}
+
+/**
+ * The gray PNG tagged with a gray ICC profile, which WebP cannot carry: it
+ * holds only RGB.
+ *
+ * The profile is built here, a v2 display profile with a 2.2 gamma curve,
+ * because sharp ships no gray one and a test cannot count on the host's
+ * (CI runs on Linux). libvips colour-manages with it, so it is a profile
+ * a browser would honour, not just bytes in a chunk.
+ */
+export async function grayWithProfile(): Promise<Bytes> {
+  const name = new TextEncoder().encode("gray\0");
+  const iccp = new Uint8Array([...name, 0, ...deflateSync(grayProfile())]);
+  return afterHeader(await gray(), pngChunk("iCCP", iccp));
+}
+
+function grayProfile(): Uint8Array {
+  const ascii = (text: string) => [...new TextEncoder().encode(text)];
+  const u32 = (value: number) => {
+    const bytes = new Uint8Array(4);
+    new DataView(bytes.buffer).setUint32(0, value);
+    return [...bytes];
+  };
+  const fixed = (value: number) => u32(Math.round(value * 65536));
+  const text = "Gray 2.2 (test)";
+  const tags: [string, number[]][] = [
+    // textDescriptionType: ASCII, then empty Unicode and ScriptCode parts.
+    [
+      "desc",
+      [
+        ...ascii("desc"),
+        ...u32(0),
+        ...u32(text.length + 1),
+        ...ascii(text),
+        0,
+        ...u32(0),
+        ...u32(0),
+        ...new Array(70).fill(0),
+      ],
+    ],
+    // D50, the white point a v2 display profile records.
+    [
+      "wtpt",
+      [
+        ...ascii("XYZ "),
+        ...u32(0),
+        ...fixed(0.9642),
+        ...fixed(1),
+        ...fixed(0.8249),
+      ],
+    ],
+    // One entry: a gamma of 2.2, as u8Fixed8.
+    ["kTRC", [...ascii("curv"), ...u32(0), ...u32(1), 0x02, 0x33]],
+    ["cprt", [...ascii("text"), ...u32(0), ...ascii("none"), 0]],
+  ];
+  const padded = tags.map(([signature, data]): [string, number[]] => [
+    signature,
+    [...data, ...new Array((4 - (data.length % 4)) % 4).fill(0)],
+  ]);
+  let offset = 128 + 4 + 12 * padded.length;
+  const table: number[] = [];
+  const data: number[] = [];
+  for (const [signature, bytes] of padded) {
+    table.push(...ascii(signature), ...u32(offset), ...u32(bytes.length));
+    data.push(...bytes);
+    offset += bytes.length;
+  }
+  const header = new Uint8Array(128);
+  const view = new DataView(header.buffer);
+  view.setUint32(0, offset);
+  view.setUint32(8, 0x02100000);
+  header.set(ascii("mntrGRAYXYZ "), 12);
+  header.set(ascii("acsp"), 36);
+  header.set([...fixed(0.9642), ...fixed(1), ...fixed(0.8249)], 68);
+  return new Uint8Array([...header, ...u32(padded.length), ...table, ...data]);
 }
 
 /** Every stored value, with no colour conversion on the way out, so two

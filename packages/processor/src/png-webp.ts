@@ -53,7 +53,8 @@ export function loadSharp(): Promise<Sharp> {
  * - an EXIF orientation other than upright, which WebP output would drop and
  *   so turn the picture;
  * - a side WebP cannot hold;
- * - a WebP that saves less than `MIN_SAVING`.
+ * - a WebP that saves less than `MIN_SAVING`;
+ * - a WebP whose ICC profile is not the PNG's, byte for byte.
  *
  * What is kept: every pixel's stored value, transparent pixels' colour
  * included (`exact`, which measured no larger), and the ICC profile, so a
@@ -86,5 +87,15 @@ export async function losslessWebp(
     .webp({ lossless: true, exact: true, effort: 4 })
     .toBuffer();
   if (webp.byteLength > png.byteLength * (1 - MIN_SAVING)) return null;
+  // Checked on the WebP itself, because `keepIccProfile` keeps a profile only
+  // where libvips can attach it to the output. A grayscale PNG's gray profile
+  // it drops: WebP holds only RGB, so the values become RGB and the profile
+  // no longer fits them, and the picture would be read as sRGB instead.
+  if (!sameProfile(meta.icc, (await sharp(webp).metadata()).icc)) return null;
   return new Uint8Array(webp.buffer, webp.byteOffset, webp.byteLength);
+}
+
+function sameProfile(before?: Buffer, after?: Buffer): boolean {
+  if (before === undefined || after === undefined) return before === after;
+  return before.equals(after);
 }

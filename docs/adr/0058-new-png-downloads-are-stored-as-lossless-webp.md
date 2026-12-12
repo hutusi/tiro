@@ -40,6 +40,10 @@ it pays (`packages/processor/src/png-webp.ts`).
   under transparent pixels is kept, which measured no larger. The ICC profile
   goes with the pixels, and their values are stored unconverted
   (`ignoreIcc` with `keepIccProfile`), so a Display P3 screenshot stays P3.
+  The profile is checked on the WebP itself, and one that did not come
+  through byte for byte keeps the PNG. libvips attaches a profile only where
+  it fits the output, and WebP holds only RGB, so a grayscale PNG's gray
+  profile is dropped. Its values become RGB and would be read as sRGB.
 - **Kept only when it pays.** A WebP that is not at least a fifth smaller is
   not kept, the bar ADR 0049 uses for the site's copies.
 - **Never costs the download.** If sharp will not load, every PNG is stored
@@ -77,6 +81,11 @@ Against the vault on 2026-12-12:
   vault, encodes and comparisons, took 4 minutes on a laptop. Splicing a P3
   profile onto values at the edge of P3's gamut, where a conversion to sRGB
   and back would clip, also came back exact.
+- Grayscale: 19 of the 910 PNGs are one gray channel, with or without
+  alpha, and one of them carries a profile. That one saves 1% and so stays a
+  PNG anyway, which is why comparing every profile above found nothing. The
+  review of this change found the gray profile dropped, and a test now holds
+  it.
 - Colour chunks: 210 of the 910 PNGs carry an ICC profile, and 53 an sRGB
   chunk. Every `gAMA` not overridden by one of those is 1/2.2, and every `cHRM`
   names sRGB's primaries. Dropping them changes nothing that an untagged WebP
