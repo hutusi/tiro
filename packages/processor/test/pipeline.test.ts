@@ -42,6 +42,7 @@ import {
   makePdf,
   makeStyledPdf,
 } from "./helpers.ts";
+import { screenshot } from "./png-fixture.ts";
 
 const fixtureVault = join(import.meta.dir, "../../../fixtures/vault");
 const RAW = "example-org-blog-raw-clip-b5de6fbd";
@@ -2980,5 +2981,58 @@ describe("a picture downloaded after its caption was translated (ADR 0054)", () 
       readFileSync(join(dir, TRANSLATION_CACHE_FILE), "utf8"),
     ).blocks;
     expect(Object.keys(kept)).toHaveLength(BODY.length);
+  });
+});
+
+/** ADR 0058, end to end: a PNG worth converting reaches every document as
+ * WebP, and nothing of the PNG is left behind. */
+describe("a downloaded PNG stored as WebP", () => {
+  const SLUG = "zz-screenshot-bbbbbbbb";
+
+  test("is the file the body and its translation both point at", async () => {
+    const vault = freshVault();
+    const dir = join(vault, "articles", SLUG);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      join(dir, "index.md"),
+      [
+        "---",
+        'url: "https://example.net/screens"',
+        'title: "Screens"',
+        'domain: "example.net"',
+        'clipped_at: "2026-08-23T09:00:00.000Z"',
+        "tiro:",
+        "  schema: 1",
+        "---",
+        "",
+        "An opening paragraph about the settings screen, long enough to be prose.",
+        "",
+        "![The settings screen](https://img.example/settings.png)",
+        "",
+        "A closing paragraph about what each of those settings turned out to do.",
+        "",
+      ].join("\n"),
+    );
+    const png = await screenshot();
+    const config = await loadVaultConfig(vault);
+    const report = await runPipeline({ vaultDir: vault, slug: SLUG }, config, {
+      ...deps,
+      fetchImpl: async () =>
+        new Response(png, { headers: { "Content-Type": "image/png" } }),
+    });
+
+    expect(report.processed).toEqual([SLUG]);
+    expect(report.imagesDownloaded).toBe(1);
+    const assets = readdirSync(join(dir, "assets"));
+    expect(assets).toHaveLength(1);
+    expect(assets[0]).toMatch(/^[0-9a-f]{12}\.webp$/);
+    const reference = `./assets/${assets[0]}`;
+    expect(readFileSync(join(dir, "index.md"), "utf8")).toContain(
+      `![The settings screen](${reference})`,
+    );
+    expect(readFileSync(join(dir, "zh.md"), "utf8")).toContain(reference);
+    const stored = readFileSync(join(dir, "assets", assets[0] ?? ""));
+    expect(stored.subarray(8, 12).toString("latin1")).toBe("WEBP");
+    expect(stored.byteLength).toBeLessThan(png.byteLength);
   });
 });

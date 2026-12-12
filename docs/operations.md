@@ -120,6 +120,15 @@ endpoint works.
   cap leaves the remaining images hotlinked and logs one line — it never fails
   the article. Raise them only if the process job has headroom under its
   `timeout-minutes`.
+- **PNGs are stored as lossless WebP** when that keeps every pixel and saves
+  a fifth (ADR 0058), so new PNG assets are `assets/<12 hex>.webp`. Nothing
+  here ever costs the download. `PNGs stored as downloaded, sharp did not
+  load (…)`, once per article, means the host's install has no working sharp:
+  run `bun install --frozen-lockfile` in the tiro checkout. `PNG stored as
+  downloaded (…): <url>` is one image whose encode failed or ran out of the
+  stage's time, and needs nothing. Images already in the vault are never
+  converted, even when their article is re-clipped. Converting them by hand
+  would only grow the repo, because git keeps the originals in history.
 - **Translation speed** is governed by `translation.batch_chars` (default
   10000): chars of source text per LLM call. Bigger batches = fewer, faster
   runs, but the translated output must fit the provider's per-request output

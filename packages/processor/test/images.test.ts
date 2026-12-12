@@ -15,6 +15,7 @@ import {
   reconcileAssets,
 } from "../src/images.ts";
 import type { FetchLike } from "../src/llm/client.ts";
+import { failingSharp, noise, screenshot } from "./png-fixture.ts";
 
 const PNG_BYTES = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
@@ -23,12 +24,17 @@ const PNG_BYTES = Buffer.from(
 
 let server: ReturnType<typeof Bun.serve>;
 let base: string;
+/** Extra PNGs a test serves, by path, ahead of the fixed routes below. */
+const servedPngs = new Map<string, Uint8Array<ArrayBuffer>>();
 
 beforeAll(() => {
   server = Bun.serve({
     port: 0,
     fetch(req) {
       const path = new URL(req.url).pathname;
+      const png = servedPngs.get(path);
+      if (png !== undefined)
+        return new Response(png, { headers: { "Content-Type": "image/png" } });
       if (path === "/ok.png" || path === "/ok2.png" || path === "/ok3.png")
         return new Response(PNG_BYTES, {
           headers: { "Content-Type": "image/png" },
@@ -793,6 +799,119 @@ describe("reconcileAssets ownership", () => {
     const dir = tempAssetsDir();
     writeFileSync(join(dir, "abc123def456.txt"), "notes");
     expect(await reconcileAssets(dir, "")).toBe(0);
+    rmSync(dir, { recursive: true, force: true });
+  });
+});
+
+/** ADR 0058: a PNG worth converting is stored as lossless WebP. */
+describe("processImages, storing a PNG as WebP", () => {
+  beforeAll(async () => {
+    servedPngs.set("/shot.png", await screenshot());
+    servedPngs.set("/shot2.png", await screenshot());
+    servedPngs.set("/noise.png", await noise());
+  });
+  afterAll(() => servedPngs.clear());
+
+  test("stores it under the name the PNG would have had, as .webp", async () => {
+    const dir = tempAssetsDir();
+    const plain = tempAssetsDir();
+    const body = `![shot](${base}/shot.png)`;
+    const result = await processImages(options(body, dir));
+    // The same image kept as a PNG, for its name.
+    await processImages({
+      ...options(body, plain),
+      loadSharp: () => Promise.reject(new Error("no sharp here")),
+    });
+    const [webp] = readdirSync(dir);
+    const [png] = readdirSync(plain);
+    expect(webp).toMatch(/^[0-9a-f]{12}\.webp$/);
+    expect(png).toBe(`${webp?.slice(0, 12)}.png`);
+    expect(result.body).toBe(`![shot](./assets/${webp})`);
+    expect(result).toMatchObject({ downloaded: 1, failed: 0 });
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(plain, { recursive: true, force: true });
+  });
+
+  test("keeps a PNG that would not shrink as it came", async () => {
+    const dir = tempAssetsDir();
+    const result = await processImages(
+      options(`![noise](${base}/noise.png)`, dir),
+    );
+    expect(readdirSync(dir)[0]).toMatch(/^[0-9a-f]{12}\.png$/);
+    expect(result.failed).toBe(0);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  test("stores every PNG as downloaded when sharp will not load, saying so once", async () => {
+    const dir = tempAssetsDir();
+    const lines: string[] = [];
+    const result = await processImages({
+      ...options(`![a](${base}/shot.png)\n\n![b](${base}/shot2.png)`, dir),
+      loadSharp: () => Promise.reject(new Error("no sharp here")),
+      log: (line) => lines.push(line),
+    });
+    const names = readdirSync(dir);
+    expect(names).toHaveLength(2);
+    expect(names.every((name) => name.endsWith(".png"))).toBe(true);
+    expect(result).toMatchObject({ downloaded: 2, failed: 0 });
+    expect(lines).toEqual([
+      "PNGs stored as downloaded, sharp did not load (Error: no sharp here)",
+    ]);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  test("stores the PNG when the encoder fails, and names the image", async () => {
+    const dir = tempAssetsDir();
+    const lines: string[] = [];
+    const result = await processImages({
+      ...options(`![a](${base}/shot.png)`, dir),
+      loadSharp: async () => failingSharp("encoder broke"),
+      log: (line) => lines.push(line),
+    });
+    expect(readdirSync(dir)[0]).toMatch(/\.png$/);
+    expect(result).toMatchObject({ downloaded: 1, failed: 0 });
+    expect(lines).toEqual([
+      `PNG stored as downloaded (Error: encoder broke): ${base}/shot.png`,
+    ]);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  test("stores the PNG when the stage has under a second left to encode in", async () => {
+    const dir = tempAssetsDir();
+    await processImages({
+      ...options(`![a](${base}/shot.png)`, dir),
+      stageTimeoutMs: 900,
+    });
+    expect(readdirSync(dir)[0]).toMatch(/\.png$/);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  test("a re-clip lands on the same WebP", async () => {
+    const dir = tempAssetsDir();
+    const body = `![shot](${base}/shot.png)`;
+    const first = await processImages(options(body, dir));
+    const second = await processImages(options(body, dir));
+    expect(second.body).toBe(first.body);
+    expect(readdirSync(dir)).toHaveLength(1);
+    expect(readdirSync(dir)[0]).toMatch(/\.webp$/);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  test("an image the article already holds as a PNG stays one", async () => {
+    const dir = tempAssetsDir();
+    const body = `![shot](${base}/shot.png)`;
+    // Clipped before ADR 0058, so the image was stored as a PNG.
+    await processImages({
+      ...options(body, dir),
+      loadSharp: () => Promise.reject(new Error("no sharp then")),
+    });
+    const [png] = readdirSync(dir);
+    expect(png).toMatch(/\.png$/);
+    // Re-clipped: the body is hotlinked again, and the PNG is still there.
+    const reclip = await processImages(options(body, dir));
+    await reconcileAssets(dir, reclip.body);
+    expect(readdirSync(dir)).toEqual([png as string]);
+    expect(reclip.body).toBe(`![shot](./assets/${png})`);
     rmSync(dir, { recursive: true, force: true });
   });
 });
