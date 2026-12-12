@@ -3,6 +3,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -16,7 +17,13 @@ import {
   reconcileAssets,
 } from "../src/images.ts";
 import type { FetchLike } from "../src/llm/client.ts";
-import { failingSharp, noise, screenshot } from "./png-fixture.ts";
+import {
+  failingSharp,
+  noise,
+  screenshot,
+  sixteenBit,
+  storedPixels,
+} from "./png-fixture.ts";
 
 const PNG_BYTES = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
@@ -856,7 +863,7 @@ describe("processImages, storing a PNG as WebP", () => {
     expect(names.every((name) => name.endsWith(".png"))).toBe(true);
     expect(result).toMatchObject({ downloaded: 2, failed: 0 });
     expect(lines).toEqual([
-      "PNGs stored as downloaded, sharp did not load (Error: no sharp here)",
+      "sharp did not load, so no PNG is stored as WebP (Error: no sharp here)",
     ]);
     rmSync(dir, { recursive: true, force: true });
   });
@@ -917,6 +924,90 @@ describe("processImages, storing a PNG as WebP", () => {
     expect(second.body).toBe(first.body);
     expect(readdirSync(dir)).toHaveLength(1);
     expect(readdirSync(dir)[0]).toMatch(/\.webp$/);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  // A re-clip downloads the image again. Each of these leaves it unable to
+  // convert, and the WebP the article holds must stay where it is.
+  const cannotConvert: [
+    string,
+    Partial<Parameters<typeof processImages>[0]>,
+    (url: string) => string[],
+  ][] = [
+    ["under a second left", { stageTimeoutMs: 900 }, () => []],
+    [
+      "sharp not loading",
+      { loadSharp: () => Promise.reject(new Error("no sharp here")) },
+      () => [
+        "sharp did not load, so no PNG is stored as WebP (Error: no sharp here)",
+      ],
+    ],
+    [
+      "the encoder failing",
+      { loadSharp: async () => failingSharp("encoder broke") },
+      (url) => [`kept the WebP already stored (Error: encoder broke): ${url}`],
+    ],
+  ];
+  for (const [why, reclip, logged] of cannotConvert) {
+    test(`a re-clip keeps the WebP the article holds, with ${why}`, async () => {
+      const dir = tempAssetsDir();
+      const body = `![shot](${base}/shot.png)`;
+      const first = await processImages(options(body, dir));
+      const [webp] = readdirSync(dir);
+      if (webp === undefined || !webp.endsWith(".webp")) {
+        throw new Error(`expected a WebP, found ${webp}`);
+      }
+      const stored = readFileSync(join(dir, webp));
+      const lines: string[] = [];
+      const again = await processImages({
+        ...options(body, dir),
+        ...reclip,
+        log: (line) => lines.push(line),
+      });
+      expect(again.body).toBe(first.body);
+      expect(again).toMatchObject({ downloaded: 1, failed: 0 });
+      await reconcileAssets(dir, again.body);
+      expect(readdirSync(dir)).toEqual([webp]);
+      expect(readFileSync(join(dir, webp)).equals(stored)).toBe(true);
+      expect(lines).toEqual(logged(`${base}/shot.png`));
+      rmSync(dir, { recursive: true, force: true });
+    });
+  }
+
+  test("a re-clip stores a WebP the article holds again, whatever it saves", async () => {
+    const dir = tempAssetsDir();
+    const body = `![shot](${base}/changing.png)`;
+    servedPngs.set("/changing.png", await screenshot());
+    const first = await processImages(options(body, dir));
+    // The source now serves noise, which as a new image would stay a PNG.
+    const changed = await noise();
+    servedPngs.set("/changing.png", changed);
+    const again = await processImages(options(body, dir));
+    expect(again.body).toBe(first.body);
+    const [webp] = readdirSync(dir);
+    expect(webp).toMatch(/\.webp$/);
+    const held = new Uint8Array(readFileSync(join(dir, webp as string)));
+    expect((await storedPixels(held)).equals(await storedPixels(changed))).toBe(
+      true,
+    );
+    servedPngs.delete("/changing.png");
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  test("a WebP the article holds becomes a PNG once its source cannot be WebP", async () => {
+    const dir = tempAssetsDir();
+    const body = `![shot](${base}/changing.png)`;
+    servedPngs.set("/changing.png", await screenshot());
+    await processImages(options(body, dir));
+    const [webp] = readdirSync(dir);
+    // 16 bits a channel now, which WebP cannot hold.
+    servedPngs.set("/changing.png", await sixteenBit());
+    const again = await processImages(options(body, dir));
+    const png = `${webp?.slice(0, 12)}.png`;
+    expect(again.body).toBe(`![shot](./assets/${png})`);
+    await reconcileAssets(dir, again.body);
+    expect(readdirSync(dir)).toEqual([png]);
+    servedPngs.delete("/changing.png");
     rmSync(dir, { recursive: true, force: true });
   });
 

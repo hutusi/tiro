@@ -26,8 +26,8 @@ numbers carry on unbroken.
   own notes, and white is the default paper. The settings page and the
   library's cards view are gone; their preferences moved into the reader.
 - **New PNG images are stored as lossless WebP** (ADR 0058). The processor
-  stores a downloaded PNG as WebP when every pixel survives and the file is at
-  least a fifth smaller. Across every PNG the vault held, that would have
+  stores a downloaded PNG as WebP when every pixel and its colour profile
+  survive and the file is at least a fifth smaller. Across every PNG the vault held, that would have
   been 38% smaller. Images already in the vault are left as they are, even
   when their article is re-clipped.
 

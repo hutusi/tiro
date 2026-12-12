@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import sharp from "sharp";
 import {
+  type Conversion,
   losslessWebp,
   MIN_PNG_BYTES,
   MIN_SAVING,
@@ -41,12 +42,30 @@ const within = (ms = 30_000) => ({ deadline: Date.now() + ms });
 const convert = (png: Uint8Array, ms?: number) =>
   losslessWebp(png, realSharp().get, within(ms));
 
+const DECLINED: Conversion = { kind: "declined" };
+const UNTRIED: Conversion = { kind: "untried" };
+
+/** The WebP a conversion made, failing the test if it made none. */
+function webpOf(result: Conversion): Uint8Array {
+  if (result.kind !== "webp")
+    throw new Error(`expected a WebP, ${result.kind}`);
+  return result.bytes;
+}
+
+/** A PNG under `MIN_PNG_BYTES`: the screenshot, scaled down. */
+async function small(): Promise<Uint8Array> {
+  const png = await sharp(await screenshot())
+    .resize(40)
+    .png()
+    .toBuffer();
+  return new Uint8Array(png);
+}
+
 describe("losslessWebp", () => {
   test("stores a screenshot as WebP holding exactly the same values", async () => {
     const png = await screenshot();
     expect(png.byteLength).toBeGreaterThan(MIN_PNG_BYTES);
-    const webp = await convert(png);
-    if (webp === null) throw new Error("expected a WebP");
+    const webp = webpOf(await convert(png));
     expect((await sharp(webp).metadata()).format).toBe("webp");
     expect(webp.byteLength).toBeLessThan(png.byteLength * (1 - MIN_SAVING));
     expect((await storedPixels(webp)).equals(await storedPixels(png))).toBe(
@@ -56,8 +75,7 @@ describe("losslessWebp", () => {
 
   test("keeps the colour under transparent pixels", async () => {
     const png = await translucent();
-    const webp = await convert(png);
-    if (webp === null) throw new Error("expected a WebP");
+    const webp = webpOf(await convert(png));
     expect((await storedPixels(webp)).equals(await storedPixels(png))).toBe(
       true,
     );
@@ -65,8 +83,7 @@ describe("losslessWebp", () => {
 
   test("keeps a Display P3 profile and the values it describes", async () => {
     const png = await displayP3();
-    const webp = await convert(png);
-    if (webp === null) throw new Error("expected a WebP");
+    const webp = webpOf(await convert(png));
     const before = (await sharp(png).metadata()).icc;
     const after = (await sharp(webp).metadata()).icc;
     expect(before).toBeDefined();
@@ -82,14 +99,13 @@ describe("losslessWebp", () => {
     const meta = await sharp(png).metadata();
     expect(meta.channels).toBe(1);
     expect(meta.icc).toBeDefined();
-    expect(await convert(png)).toBeNull();
+    expect(await convert(png)).toEqual(DECLINED);
   });
 
   test("still stores a grayscale PNG with no profile, values intact", async () => {
     const png = await gray();
     expect(png.byteLength).toBeGreaterThan(MIN_PNG_BYTES);
-    const webp = await convert(png);
-    if (webp === null) throw new Error("expected a WebP");
+    const webp = webpOf(await convert(png));
     expect((await sharp(webp).metadata()).icc).toBeUndefined();
     expect((await storedPixels(webp)).equals(await storedPixels(png))).toBe(
       true,
@@ -98,44 +114,57 @@ describe("losslessWebp", () => {
 
   test("never loads sharp for a small PNG or an animated one", async () => {
     const loader = realSharp();
-    const small = new Uint8Array(
-      await sharp(await screenshot())
-        .resize(40)
-        .png()
-        .toBuffer(),
-    );
-    expect(small.byteLength).toBeLessThan(MIN_PNG_BYTES);
-    expect(await losslessWebp(small, loader.get, within())).toBeNull();
+    const icon = await small();
+    expect(icon.byteLength).toBeLessThan(MIN_PNG_BYTES);
+    expect(await losslessWebp(icon, loader.get, within())).toEqual(DECLINED);
     expect(
       await losslessWebp(animate(await screenshot()), loader.get, within()),
-    ).toBeNull();
+    ).toEqual(DECLINED);
     expect(loader.calls()).toBe(0);
   });
 
   test("declines what WebP could not hold exactly", async () => {
-    expect(await convert(await sixteenBit())).toBeNull();
-    expect(await convert(await rotated())).toBeNull();
+    expect(await convert(await sixteenBit())).toEqual(DECLINED);
+    expect(await convert(await rotated())).toEqual(DECLINED);
     // Taller than any WebP can be.
-    expect(await convert(await noise(4, 17_000))).toBeNull();
+    expect(await convert(await noise(4, 17_000))).toEqual(DECLINED);
   });
 
   test("declines bytes that only claim to be a PNG", async () => {
     // Served as image/png, but a TIFF: the stage names it .png all the same.
     const tiff = await uncompressedTiff();
     expect(tiff.byteLength).toBeGreaterThan(MIN_PNG_BYTES);
-    expect(await convert(tiff)).toBeNull();
+    expect(await convert(tiff)).toEqual(DECLINED);
   });
 
   test("declines a WebP that would not save enough", async () => {
     const png = await noise();
     expect(png.byteLength).toBeGreaterThan(MIN_PNG_BYTES);
-    expect(await convert(png)).toBeNull();
+    expect(await convert(png)).toEqual(DECLINED);
   });
 
-  test("declines without a second to encode in, or without sharp", async () => {
+  test("stores an image that must not move as WebP, whatever it saves", async () => {
+    // What an image the article already holds as WebP is converted with.
+    const kept = (png: Uint8Array) =>
+      losslessWebp(png, realSharp().get, { ...within(), mustPay: false });
+    for (const png of [await small(), await noise()]) {
+      const webp = webpOf(await kept(png));
+      expect((await storedPixels(webp)).equals(await storedPixels(png))).toBe(
+        true,
+      );
+    }
+    // Paying was all it let go of.
+    expect(await kept(await sixteenBit())).toEqual(DECLINED);
+    expect(await kept(animate(await screenshot()))).toEqual(DECLINED);
+    expect(await kept(await grayWithProfile())).toEqual(DECLINED);
+  });
+
+  test("leaves it untried without a second to encode in, or without sharp", async () => {
     const png = await screenshot();
-    expect(await convert(png, 900)).toBeNull();
-    expect(await losslessWebp(png, async () => null, within())).toBeNull();
+    expect(await convert(png, 900)).toEqual(UNTRIED);
+    expect(await losslessWebp(png, async () => null, within())).toEqual(
+      UNTRIED,
+    );
   });
 
   test("a slow load of sharp cannot carry it past the deadline", async () => {

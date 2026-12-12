@@ -46,10 +46,10 @@ it pays (`packages/processor/src/png-webp.ts`).
   profile is dropped. Its values become RGB and would be read as sRGB.
 - **Kept only when it pays.** A WebP that is not at least a fifth smaller is
   not kept, the bar ADR 0049 uses for the site's copies.
-- **Never costs the download.** If sharp will not load, every PNG is stored
-  as it came, and the stage says so once. If one encode fails, that PNG is
-  stored as it came, and the stage names it. Either way the image is local
-  and the article goes on.
+- **Never costs the download.** If sharp will not load, every new PNG is
+  stored as it came, and the stage says so once. If one encode fails, that
+  PNG is stored as it came, and the stage names it. Either way the image is
+  local and the article goes on.
 - **Inside the deadline.** With under a second left, the PNG is stored as
   it came. An encode gets the whole seconds left through sharp's own
   `timeout`, counted once sharp has loaded and the header has been read, so
@@ -68,6 +68,20 @@ it pays (`packages/processor/src/png-webp.ts`).
   would add the WebP to history beside the PNG, saving nothing, and would
   move an address that a collection's `cover:` may name. Two covers did
   when this was written.
+- **And a WebP stays a WebP.** On a re-clip, an image the article holds as
+  `<hash>.webp` is stored as WebP again whenever WebP can hold its new bytes
+  exactly, whatever that saves. The 32 KB floor and the fifth are about
+  whether converting pays, and keeping its address pays for itself.
+  Otherwise, a sharp upgrade could tip an image just under the bar and move
+  it. When the conversion cannot run (no sharp, under a second left, an
+  encode that failed or ran out of time), the stored WebP is kept as it is.
+  Only new bytes that WebP cannot hold make it a PNG, and that means the
+  source changed. A cover then falls back, as it does whenever a re-clip
+  changes an image's source. Keeping the stored file trades the newest bytes
+  for the address: when the source did change and the conversion could not
+  run, the vault keeps the earlier download until a later re-clip. A changed
+  source and a failed conversion together are rare, and the same image at
+  the same address is by far the common case.
 
 The clipper is unchanged. It never downloads an article's images, and the
 pictures it makes itself, figure captures and saved-site screenshots, are
@@ -134,12 +148,15 @@ Against the vault on 2026-12-12:
   says anything sRGB does not.
 - A host without sharp stores a new PNG as `.png`, where a host with it
   would store `.webp`. Both are valid, and the PNG stays one on a later
-  re-clip, as any PNG an article holds does.
-- A failed run can still turn an old PNG into a WebP. A run that fails after
+  re-clip, as any PNG an article holds does. A WebP a re-clip finds stays
+  one on such a host, kept as it is.
+- A failed run can still change an image's format. A run that fails after
   its downloads rolls them back against the body on disk. After a re-clip
-  that body is hotlinked, so the old PNG is removed too, and the next run
-  stores a WebP. A cover naming the PNG then falls back, as it already does
-  whenever a re-clip changes an image's source.
+  that body is hotlinked, so the image the article held is removed too,
+  and the next run stores it as if new. An old PNG then becomes a WebP. A
+  WebP comes back as the same `.webp`, except where that run cannot
+  convert, and then it becomes a PNG. A cover naming the old file falls
+  back, as it already does whenever a re-clip changes an image's source.
 - A translation is not lost when a picture moves from `.png` to `.webp`.
   Checkpoints are keyed with addresses set aside (ADR 0054), so the block
   keeps its translation.

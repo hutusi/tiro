@@ -120,15 +120,21 @@ endpoint works.
   cap leaves the remaining images hotlinked and logs one line — it never fails
   the article. Raise them only if the process job has headroom under its
   `timeout-minutes`.
-- **PNGs are stored as lossless WebP** when that keeps every pixel and saves
-  a fifth (ADR 0058), so new PNG assets are `assets/<12 hex>.webp`. Nothing
-  here ever costs the download. `PNGs stored as downloaded, sharp did not
-  load (…)`, once per article, means the host's install has no working sharp:
-  run `bun install --frozen-lockfile` in the tiro checkout. `PNG stored as
-  downloaded (…): <url>` is one image whose encode failed or ran out of the
-  stage's time, and needs nothing. Images already in the vault are never
-  converted, even when their article is re-clipped. Converting them by hand
-  would only grow the repo, because git keeps the originals in history.
+- **PNGs are stored as lossless WebP** when that keeps every pixel and the
+  colour profile and saves a fifth (ADR 0058), so new PNG assets are
+  `assets/<12 hex>.webp`. Nothing here ever costs the download.
+  - `sharp did not load, so no PNG is stored as WebP (…)`, once per article,
+    means the host's install has no working sharp. Run
+    `bun install --frozen-lockfile` in the tiro checkout.
+  - `PNG stored as downloaded (…): <url>` is one image whose encode failed,
+    or that ran out of the stage's time (`the stage's deadline came first`).
+    It needs nothing.
+  - `kept the WebP already stored (…): <url>` is the same, for a re-clipped
+    image the article already held as WebP. The file it had is kept.
+  - Images keep the format the vault already has them in, even when their
+    article is re-clipped: a PNG stays a PNG and a WebP stays a WebP.
+    Converting them by hand would only grow the repo, because git keeps the
+    originals in history.
 - **Translation speed** is governed by `translation.batch_chars` (default
   10000): chars of source text per LLM call. Bigger batches = fewer, faster
   runs, but the translated output must fit the provider's per-request output

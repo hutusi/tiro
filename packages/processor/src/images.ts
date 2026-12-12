@@ -130,7 +130,9 @@ async function assetFilename(
  *
  * A new PNG may be stored as lossless WebP instead, under the same name with
  * a `.webp` extension (ADR 0058). That never costs the download: a PNG that
- * will not convert, for any reason, is stored as it came.
+ * will not convert, for any reason, is stored as it came. An image the
+ * article already holds keeps its format, and one held as WebP that cannot
+ * be converted this time keeps the file it has.
  *
  * Downloads stay sequential on purpose: the stage deadline is what actually
  * protects the job, and a deterministic order keeps the tests readable.
@@ -152,11 +154,11 @@ export async function processImages(
     log = () => {},
   } = options;
   // Loaded on the first PNG worth converting, once per stage. A host without
-  // sharp logs that once and stores every PNG as downloaded.
+  // sharp logs that once, and stores no PNG as WebP.
   let sharp: Promise<Sharp | null> | undefined;
   const getSharp = (): Promise<Sharp | null> => {
     sharp ??= (options.loadSharp ?? loadSharp)().catch((error: unknown) => {
-      log(`PNGs stored as downloaded, sharp did not load (${String(error)})`);
+      log(`sharp did not load, so no PNG is stored as WebP (${String(error)})`);
       return null;
     });
     return sharp;
@@ -169,17 +171,44 @@ export async function processImages(
   const deadline = Date.now() + stageTimeoutMs;
   let totalBytes = 0;
 
-  // The PNG as WebP, or null to store it as it came. The conversion is bound
-  // by the stage's deadline, so it can never carry the stage past it.
-  const storableWebp = async (
-    png: Uint8Array,
+  // The name a downloaded image is stored under, and the bytes to write
+  // there, or null to leave the file the article already holds as it is.
+  const storable = async (
+    filename: string,
+    bytes: Uint8Array,
     url: string,
-  ): Promise<Uint8Array | null> => {
+  ): Promise<{ name: string; data: Uint8Array | null }> => {
+    const asDownloaded = { name: filename, data: bytes };
+    if (!filename.endsWith(".png")) return asDownloaded;
+    // An image the article already holds as a PNG stays one, which is what
+    // a re-clip of an older article finds. Converting it then would add the
+    // WebP to history beside the PNG, saving nothing, and move an address a
+    // collection's `cover:` may name.
+    if (await Bun.file(`${assetsDirAbs}/${filename}`).exists()) {
+      return asDownloaded;
+    }
+    // And one it holds as WebP stays one, for the same address: stored again
+    // whenever WebP can hold it exactly, whatever that saves, and otherwise
+    // left as it is, unless these bytes cannot be WebP at all, which means
+    // the source has changed. The conversion is bound by the stage's
+    // deadline, so it can never carry the stage past it.
+    const webpName = `${filename.slice(0, -".png".length)}.webp`;
+    const held = await Bun.file(`${assetsDirAbs}/${webpName}`).exists();
+    const kept = { name: webpName, data: null };
     try {
-      return await losslessWebp(png, getSharp, { deadline });
+      const result = await losslessWebp(bytes, getSharp, {
+        deadline,
+        mustPay: !held,
+      });
+      if (result.kind === "webp") return { name: webpName, data: result.bytes };
+      return held && result.kind === "untried" ? kept : asDownloaded;
     } catch (error) {
-      log(`PNG stored as downloaded (${String(error)}): ${url}`);
-      return null;
+      log(
+        held
+          ? `kept the WebP already stored (${String(error)}): ${url}`
+          : `PNG stored as downloaded (${String(error)}): ${url}`,
+      );
+      return held ? kept : asDownloaded;
     }
   };
 
@@ -226,27 +255,12 @@ export async function processImages(
       const filename = await assetFilename(url, contentType);
       if (filename === null) throw new Error("no recognizable image extension");
       const bytes = await readBodyCapped(res, cap);
-      let stored = filename;
-      let data: Uint8Array = bytes;
-      // An image the article already holds as a PNG stays one, which is what
-      // a re-clip of an older article finds. Converting it then would add the
-      // WebP to history beside the PNG, saving nothing, and move an address a
-      // collection's `cover:` may name.
-      if (
-        filename.endsWith(".png") &&
-        !(await Bun.file(`${assetsDirAbs}/${filename}`).exists())
-      ) {
-        const webp = await storableWebp(bytes, url);
-        if (webp !== null) {
-          stored = `${filename.slice(0, -".png".length)}.webp`;
-          data = webp;
-        }
-      }
-      await Bun.write(`${assetsDirAbs}/${stored}`, data);
+      const { name, data } = await storable(filename, bytes, url);
+      if (data !== null) await Bun.write(`${assetsDirAbs}/${name}`, data);
       // The download is what the budget bounds, so it counts what came over
       // the wire, not what was stored.
       totalBytes += bytes.byteLength;
-      replacements.set(url, `${ASSET_PREFIX}${stored}`);
+      replacements.set(url, `${ASSET_PREFIX}${name}`);
     } catch (error) {
       failed += 1;
       log(`image kept as hotlink (${String(error)}): ${url}`);
