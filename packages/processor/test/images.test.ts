@@ -900,16 +900,19 @@ describe("processImages, storing a PNG as WebP", () => {
     const dir = tempAssetsDir();
     const lines: string[] = [];
     const started = Date.now();
+    // Nearly a second of headroom: the download and the look for a stored
+    // file come out of the stage's time before the conversion's one-second
+    // gate, and with too little left it is never tried at all.
     const result = await processImages({
       ...options(`![a](${base}/shot.png)`, dir),
-      stageTimeoutMs: 1050,
+      stageTimeoutMs: 1900,
       loadSharp: async () => {
-        await Bun.sleep(1500);
+        await Bun.sleep(2500);
         return sharp;
       },
       log: (line) => lines.push(line),
     });
-    expect(Date.now() - started).toBeLessThan(1400);
+    expect(Date.now() - started).toBeLessThan(2300);
     expect(readdirSync(dir)[0]).toMatch(/\.png$/);
     expect(result).toMatchObject({ downloaded: 1, failed: 0 });
     expect(lines).toEqual([

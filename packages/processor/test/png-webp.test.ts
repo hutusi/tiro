@@ -203,12 +203,14 @@ describe("losslessWebp", () => {
   test("an encode still running at the deadline is not waited for", async () => {
     const png = await screenshot();
     const started = Date.now();
+    // Nearly a second of headroom for reading the header, which must leave a
+    // whole second for the encode to be started at all.
     await expect(
       losslessWebp(png, async () => stallingSharp(), {
-        deadline: started + 1200,
+        deadline: started + 1900,
       }),
     ).rejects.toThrow("the stage's deadline came first");
-    expect(Date.now() - started).toBeLessThan(1500);
+    expect(Date.now() - started).toBeLessThan(2300);
   });
 
   test("lets an encoder failure through for the caller to log", async () => {
