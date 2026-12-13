@@ -14,6 +14,8 @@ numbers carry on unbroken.
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-13
+
 ### Changed
 
 - **The site, redesigned** (ADR 0057). A sidebar replaces the top bar —
@@ -27,9 +29,9 @@ numbers carry on unbroken.
   library's cards view are gone; their preferences moved into the reader.
 - **New PNG images are stored as lossless WebP** (ADR 0058). The processor
   stores a downloaded PNG as WebP when every pixel and its colour profile
-  survive and the file is at least a fifth smaller. Across every PNG the vault held, that would have
-  been 38% smaller. Images already in the vault are left as they are, even
-  when their article is re-clipped.
+  survive and the file is at least a fifth smaller. Across every PNG the
+  vault held, that would have been 38% smaller. Images already in the vault
+  are left as they are, even when their article is re-clipped.
 
 ## [0.19.3] - 2026-12-06
 
@@ -1652,7 +1654,8 @@ verified end to end with real articles in both languages.
 - CI and deploy workflows run with read-only tokens and without persisted
   git credentials.
 
-[Unreleased]: https://github.com/hutusi/tiro/compare/v0.19.3...HEAD
+[Unreleased]: https://github.com/hutusi/tiro/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/hutusi/tiro/compare/v0.19.3...v0.20.0
 [0.19.3]: https://github.com/hutusi/tiro/compare/v0.19.2...v0.19.3
 [0.19.2]: https://github.com/hutusi/tiro/compare/v0.19.1...v0.19.2
 [0.19.1]: https://github.com/hutusi/tiro/compare/v0.19.0...v0.19.1
