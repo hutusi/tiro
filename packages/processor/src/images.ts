@@ -8,6 +8,7 @@ import {
   resolveViaDns,
   USER_AGENT,
 } from "./net-fetch.ts";
+import { loadSharp, losslessWebp, type Sharp } from "./png-webp.ts";
 
 const EXT_BY_CONTENT_TYPE: Record<string, string> = {
   "image/jpeg": ".jpg",
@@ -70,6 +71,9 @@ export interface ImageStageOptions {
   resolveHost?: ResolveHost;
   /** Test escape hatch: fixture servers listen on localhost. */
   allowPrivateHosts?: boolean;
+  /** Where sharp comes from, for the PNGs stored as WebP (ADR 0058).
+   * Replaced only by tests. */
+  loadSharp?: () => Promise<Sharp>;
   log?: (message: string) => void;
 }
 
@@ -124,6 +128,12 @@ async function assetFilename(
  * the stage idempotent. Any per-image failure leaves that URL hotlinked and
  * never fails the article, and so does hitting any of the aggregate caps.
  *
+ * A new PNG may be stored as lossless WebP instead, under the same name with
+ * a `.webp` extension (ADR 0058). That never costs the download: a PNG that
+ * will not convert, for any reason, is stored as it came. An image the
+ * article already holds keeps its format, and one held as WebP that cannot
+ * be converted this time keeps the file it has.
+ *
  * Downloads stay sequential on purpose: the stage deadline is what actually
  * protects the job, and a deterministic order keeps the tests readable.
  */
@@ -143,6 +153,16 @@ export async function processImages(
     allowPrivateHosts = false,
     log = () => {},
   } = options;
+  // Loaded on the first PNG worth converting, once per stage. A host without
+  // sharp logs that once, and stores no PNG as WebP.
+  let sharp: Promise<Sharp | null> | undefined;
+  const getSharp = (): Promise<Sharp | null> => {
+    sharp ??= (options.loadSharp ?? loadSharp)().catch((error: unknown) => {
+      log(`sharp did not load, so no PNG is stored as WebP (${String(error)})`);
+      return null;
+    });
+    return sharp;
+  };
   const body = options.body;
   const replacements = new Map<string, string>();
   let failed = 0;
@@ -150,6 +170,47 @@ export async function processImages(
   const urls = findImageUrls(body);
   const deadline = Date.now() + stageTimeoutMs;
   let totalBytes = 0;
+
+  // The name a downloaded image is stored under, and the bytes to write
+  // there, or null to leave the file the article already holds as it is.
+  const storable = async (
+    filename: string,
+    bytes: Uint8Array,
+    url: string,
+  ): Promise<{ name: string; data: Uint8Array | null }> => {
+    const asDownloaded = { name: filename, data: bytes };
+    if (!filename.endsWith(".png")) return asDownloaded;
+    // An image the article already holds as a PNG stays one, which is what
+    // a re-clip of an older article finds. Converting it then would add the
+    // WebP to history beside the PNG, saving nothing, and move an address a
+    // collection's `cover:` may name.
+    if (await Bun.file(`${assetsDirAbs}/${filename}`).exists()) {
+      return asDownloaded;
+    }
+    // And one it holds as WebP stays one, for the same address: stored again
+    // whenever WebP can hold it exactly, whatever that saves, and otherwise
+    // left as it is, unless these bytes cannot be WebP at all, which means
+    // the source has changed. The conversion is bound by the stage's
+    // deadline, so it can never carry the stage past it.
+    const webpName = `${filename.slice(0, -".png".length)}.webp`;
+    const held = await Bun.file(`${assetsDirAbs}/${webpName}`).exists();
+    const kept = { name: webpName, data: null };
+    try {
+      const result = await losslessWebp(bytes, getSharp, {
+        deadline,
+        mustPay: !held,
+      });
+      if (result.kind === "webp") return { name: webpName, data: result.bytes };
+      return held && result.kind === "untried" ? kept : asDownloaded;
+    } catch (error) {
+      log(
+        held
+          ? `kept the WebP already stored (${String(error)}): ${url}`
+          : `PNG stored as downloaded (${String(error)}): ${url}`,
+      );
+      return held ? kept : asDownloaded;
+    }
+  };
 
   for (const [index, url] of urls.entries()) {
     // Aggregate guards. Hitting one abandons the rest of the images, which
@@ -194,9 +255,12 @@ export async function processImages(
       const filename = await assetFilename(url, contentType);
       if (filename === null) throw new Error("no recognizable image extension");
       const bytes = await readBodyCapped(res, cap);
-      await Bun.write(`${assetsDirAbs}/${filename}`, bytes);
+      const { name, data } = await storable(filename, bytes, url);
+      if (data !== null) await Bun.write(`${assetsDirAbs}/${name}`, data);
+      // The download is what the budget bounds, so it counts what came over
+      // the wire, not what was stored.
       totalBytes += bytes.byteLength;
-      replacements.set(url, `${ASSET_PREFIX}${filename}`);
+      replacements.set(url, `${ASSET_PREFIX}${name}`);
     } catch (error) {
       failed += 1;
       log(`image kept as hotlink (${String(error)}): ${url}`);

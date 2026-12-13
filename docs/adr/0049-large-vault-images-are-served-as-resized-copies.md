@@ -4,6 +4,9 @@ Status: accepted (2026-10). Amends ADR 0006 and ADR 0020, under which vault
 images reached the site only as plain copies of the originals. The originals
 are still published. Changes nothing in the vault or the document format, so
 `tiro.schema` is unchanged.
+Amended by ADR 0058: the processor now stores a new PNG as lossless WebP.
+The rejection of re-encoding in the processor below still holds for lossy
+copies and for rewriting the vault's existing images.
 
 ## Context
 
@@ -79,6 +82,8 @@ Against the live vault on 2026-10-19:
   shrink the vault too, but it replaces the archived original with a lossy
   copy, for good, and needs a one-off rewrite of every existing article. The
   vault is the knowledge base; the site is one way of reading it.
+  *(Amended by ADR 0058: a lossless copy keeps every pixel, so a new PNG is
+  now stored as WebP. Existing articles are still not rewritten.)*
 - **Cloudflare's image transformations.** No build step, and AVIF for free,
   but it ties every picture on the site to a zone setting and a monthly
   quota. When either lapses, every image breaks at once, which is ADR 0020's

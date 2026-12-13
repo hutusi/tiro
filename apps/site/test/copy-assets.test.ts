@@ -11,12 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
-import {
-  CACHE_VERSION,
-  cacheKey,
-  copyAssets,
-  isAnimatedPng,
-} from "../scripts/copy-assets.ts";
+import { CACHE_VERSION, cacheKey, copyAssets } from "../scripts/copy-assets.ts";
 import {
   resetAssetManifest,
   servedCopy,
@@ -312,19 +307,6 @@ describe("list thumbnails", () => {
       "pic.png",
     ]);
     expect(servedThumb("/vault-assets/a/pic.png")).toBeNull();
-  });
-});
-
-describe("isAnimatedPng", () => {
-  test("finds acTL before the image data, and nothing in a still PNG", async () => {
-    const still = await photo(16, 16);
-    expect(isAnimatedPng(still)).toBe(false);
-    expect(isAnimatedPng(animate(still))).toBe(true);
-    // Not a PNG at all, and a PNG cut short inside its first chunk.
-    expect(isAnimatedPng(new TextEncoder().encode("GIF89a........"))).toBe(
-      false,
-    );
-    expect(isAnimatedPng(still.subarray(0, 20))).toBe(false);
   });
 });
 

@@ -327,7 +327,9 @@ flowchart LR
      (ADR 0026). A refusal leaves the article pending, so nothing is re-clipped,
    - detect language (CJK-codepoint ratio, no LLM call),
    - download images into `assets/` and rewrite body URLs to relative paths
-     (per-image fallback to hotlink on failure),
+     (per-image fallback to hotlink on failure), storing a PNG as lossless
+     WebP when every pixel and its colour profile survive and it saves a
+     fifth (ADR 0058),
    - one LLM call for a structured summary, one category (from the taxonomy in
      `config/tiro.yml`), and tags — Chinese first, in one canonical form, through
      the aliases `tiro.yml` may set (ADR 0033, ADR 0035) — written into frontmatter — and, for
