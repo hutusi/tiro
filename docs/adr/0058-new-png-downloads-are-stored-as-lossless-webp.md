@@ -70,13 +70,19 @@ it pays (`packages/processor/src/png-webp.ts`).
   when this was written.
 - **And a WebP stays a WebP.** On a re-clip, an image the article holds as
   `<hash>.webp` is stored as WebP again whenever WebP can hold its new bytes
-  exactly, whatever that saves. The 32 KB floor and the fifth are about
-  whether converting pays, and keeping its address pays for itself.
-  Otherwise, a sharp upgrade could tip an image just under the bar and move
-  it. When the conversion cannot run (no sharp, under a second left, an
-  encode that failed or ran out of time), the stored WebP is kept as it is.
-  Only new bytes that WebP cannot hold make it a PNG, and that means the
-  source changed. A cover then falls back, as it does whenever a re-clip
+  exactly, in no more bytes than were downloaded, however little that saves.
+  The 32 KB floor and the fifth are about whether converting pays, and
+  keeping its address pays for itself. Otherwise, a sharp upgrade could tip
+  an image just under the bar and move it. The download stays the bound,
+  because lossless WebP is not bounded by its PNG (see Measured). A larger
+  file would grow the vault, and could pass the 20 MiB the site serves
+  (`MAX_SERVED_ASSET_BYTES`), which then leaves it out. One no larger than
+  its PNG is served wherever the PNG would be. When the conversion cannot
+  run (no sharp, under a second left, an encode that failed or ran out of
+  time), the stored WebP is kept as it is. Only new bytes that WebP cannot
+  hold, or holds in more bytes, make it a PNG. The same bytes saved at least
+  a fifth when the image was first stored, so that means the source
+  changed. A cover then falls back, as it does whenever a re-clip
   changes an image's source. Keeping the stored file trades the newest bytes
   for the address: when the source did change and the conversion could not
   run, the vault keeps the earlier download until a later re-clip. A changed
@@ -103,6 +109,11 @@ Against the vault on 2026-12-12:
   vault, encodes and comparisons, took 4 minutes on a laptop. Splicing a P3
   profile onto values at the edge of P3's gamut, where a conversion to sRGB
   and back would clip, also came back exact.
+- With no floor and no bar, as a re-clip of a held WebP converts: 2 of the
+  910 came out larger as lossless WebP, by up to a tenth (833 KB to 912 KB),
+  and 124 more saved under a fifth. The largest WebP of any was 2.95 MiB.
+  The review of the re-clip rule reported a synthetic 8.84 MiB PNG whose
+  WebP was 25.66 MiB. No picture built here to try that grew at all.
 - Grayscale: 19 of the 910 PNGs are one gray channel, with or without
   alpha, and one of them carries a profile. That one saves 1% and so stays a
   PNG anyway, which is why comparing every profile above found nothing. The

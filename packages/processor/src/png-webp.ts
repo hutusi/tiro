@@ -58,9 +58,11 @@ const UNTRIED: Conversion = { kind: "untried" };
  * logs before keeping the PNG.
  *
  * `mustPay: false` is for an image the article already holds as WebP: it
- * stays WebP whatever that saves, since its address matters more than the
- * bytes. It drops the two rules about paying, `MIN_PNG_BYTES` and
- * `MIN_SAVING`, and none about exactness.
+ * stays WebP however little that saves, since its address matters more than
+ * the bytes. It drops `MIN_PNG_BYTES` and `MIN_SAVING`, and none of the rules
+ * about exactness. It still never stores more than was downloaded: lossless
+ * WebP is not bounded by its PNG, and a larger one would grow the vault and
+ * could pass what the site serves (`MAX_SERVED_ASSET_BYTES`).
  *
  * Declines:
  * - a PNG under `MIN_PNG_BYTES`, when it must pay;
@@ -70,7 +72,8 @@ const UNTRIED: Conversion = { kind: "untried" };
  * - an EXIF orientation other than upright, which WebP output would drop and
  *   so turn the picture;
  * - a side WebP cannot hold;
- * - a WebP that saves less than `MIN_SAVING`, when it must pay;
+ * - a WebP larger than the PNG, always, or saving less than `MIN_SAVING` when
+ *   it must pay;
  * - a WebP whose ICC profile is not the PNG's, byte for byte.
  *
  * Leaves it untried with under a second left, before anything starts or once
@@ -122,7 +125,7 @@ async function convert(
     .timeout({ seconds: Math.min(seconds, MAX_TIMEOUT_SECONDS) })
     .webp({ lossless: true, exact: true, effort: 4 })
     .toBuffer();
-  if (mustPay && webp.byteLength > png.byteLength * (1 - MIN_SAVING)) {
+  if (webp.byteLength > png.byteLength * (mustPay ? 1 - MIN_SAVING : 1)) {
     return DECLINED;
   }
   // Checked on the WebP itself, because `keepIccProfile` keeps a profile only

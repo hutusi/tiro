@@ -63,8 +63,8 @@ export async function translucent(): Promise<Bytes> {
   return encode(sharp(rgba, { raw: { width: 600, height: 400, channels: 4 } }));
 }
 
-/** Noise PNG cannot compress, and neither can lossless WebP: the copy comes
- * out larger, so it never pays. */
+/** Noise PNG cannot compress, and lossless WebP saves next to nothing on it
+ * either, far less than a fifth, so it never pays. */
 export async function noise(width = 128, height = 128): Promise<Bytes> {
   const pixels = new Uint8Array(width * height * 3);
   for (let at = 0; at < pixels.length; at += 65536) {
@@ -99,6 +99,20 @@ export async function uncompressedTiff(): Promise<Bytes> {
     })
       .tiff({ compression: "none" })
       .toBuffer(),
+  );
+}
+
+/** The screenshot with every third row noise. Lossless WebP saves about an
+ * eighth on it: something, but under the fifth a new image must save. Real
+ * noise, as in `noise`, since WebP compresses the seeded kind by half; its
+ * size barely moves from run to run. */
+export async function streaked(): Promise<Bytes> {
+  const pixels = screenshotPixels();
+  for (let y = 0; y < 400; y += 3) {
+    crypto.getRandomValues(pixels.subarray(y * 600 * 3, (y + 1) * 600 * 3));
+  }
+  return encode(
+    sharp(pixels, { raw: { width: 600, height: 400, channels: 3 } }),
   );
 }
 
@@ -303,7 +317,25 @@ export function countingSharp(): { sharp: Sharp; encodes: () => number } {
   return { sharp: counting, encodes: () => encodes };
 }
 
-function encodingWith(encode: () => Promise<never>): Sharp {
+/** sharp as it is, except that an encode comes out larger than any PNG a
+ * test downloads, the way lossless WebP can for some images: it is not
+ * bounded by its PNG. Two of the vault's PNGs grew, by up to a tenth, but no
+ * synthetic picture did, so the encode returns a real WebP of other pixels:
+ * a megapixel of noise, a few MB. */
+export function growingSharp(): Sharp {
+  return encodingWith(async () => {
+    const side = 1024;
+    const pixels = new Uint8Array(side * side * 3);
+    for (let at = 0; at < pixels.length; at += 65536) {
+      crypto.getRandomValues(pixels.subarray(at, at + 65536));
+    }
+    return sharp(pixels, { raw: { width: side, height: side, channels: 3 } })
+      .webp({ lossless: true })
+      .toBuffer();
+  });
+}
+
+function encodingWith(encode: () => Promise<Buffer>): Sharp {
   return Object.assign((input: Uint8Array, options?: Options) => {
     const image = sharp(input, options);
     image.toBuffer = encode as unknown as typeof image.toBuffer;

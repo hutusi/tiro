@@ -19,10 +19,12 @@ import {
 import type { FetchLike } from "../src/llm/client.ts";
 import {
   failingSharp,
+  growingSharp,
   noise,
   screenshot,
   sixteenBit,
   storedPixels,
+  streaked,
 } from "./png-fixture.ts";
 
 const PNG_BYTES = Buffer.from(
@@ -974,13 +976,14 @@ describe("processImages, storing a PNG as WebP", () => {
     });
   }
 
-  test("a re-clip stores a WebP the article holds again, whatever it saves", async () => {
+  test("a re-clip stores a WebP the article holds again, however little it saves", async () => {
     const dir = tempAssetsDir();
     const body = `![shot](${base}/changing.png)`;
     servedPngs.set("/changing.png", await screenshot());
     const first = await processImages(options(body, dir));
-    // The source now serves noise, which as a new image would stay a PNG.
-    const changed = await noise();
+    // The source now serves a picture that, as a new image, would stay a PNG:
+    // WebP saves about an eighth on it.
+    const changed = await streaked();
     servedPngs.set("/changing.png", changed);
     const again = await processImages(options(body, dir));
     expect(again.body).toBe(first.body);
@@ -991,6 +994,24 @@ describe("processImages, storing a PNG as WebP", () => {
       true,
     );
     servedPngs.delete("/changing.png");
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  test("a WebP the article holds becomes a PNG rather than outgrow its download", async () => {
+    const dir = tempAssetsDir();
+    const body = `![shot](${base}/shot.png)`;
+    await processImages(options(body, dir));
+    const [webp] = readdirSync(dir);
+    expect(webp).toMatch(/\.webp$/);
+    // This time the encode comes out larger than the PNG it was given.
+    const again = await processImages({
+      ...options(body, dir),
+      loadSharp: async () => growingSharp(),
+    });
+    const png = `${webp?.slice(0, 12)}.png`;
+    expect(again.body).toBe(`![shot](./assets/${png})`);
+    await reconcileAssets(dir, again.body);
+    expect(readdirSync(dir)).toEqual([png]);
     rmSync(dir, { recursive: true, force: true });
   });
 

@@ -14,12 +14,14 @@ import {
   failingSharp,
   gray,
   grayWithProfile,
+  growingSharp,
   noise,
   rotated,
   screenshot,
   sixteenBit,
   stallingSharp,
   storedPixels,
+  streaked,
   translucent,
   uncompressedTiff,
 } from "./png-fixture.ts";
@@ -143,12 +145,16 @@ describe("losslessWebp", () => {
     expect(await convert(png)).toEqual(DECLINED);
   });
 
-  test("stores an image that must not move as WebP, whatever it saves", async () => {
+  test("stores an image that must not move as WebP, however little it saves", async () => {
     // What an image the article already holds as WebP is converted with.
     const kept = (png: Uint8Array) =>
       losslessWebp(png, realSharp().get, { ...within(), mustPay: false });
-    for (const png of [await small(), await noise()]) {
+    const streak = await streaked();
+    // Saves something, but less than a new image must.
+    expect((await convert(streak)).kind).toBe("declined");
+    for (const png of [await small(), streak]) {
       const webp = webpOf(await kept(png));
+      expect(webp.byteLength).toBeLessThanOrEqual(png.byteLength);
       expect((await storedPixels(webp)).equals(await storedPixels(png))).toBe(
         true,
       );
@@ -157,6 +163,15 @@ describe("losslessWebp", () => {
     expect(await kept(await sixteenBit())).toEqual(DECLINED);
     expect(await kept(animate(await screenshot()))).toEqual(DECLINED);
     expect(await kept(await grayWithProfile())).toEqual(DECLINED);
+  });
+
+  test("never stores a WebP larger than the PNG, even one that must not move", async () => {
+    expect(
+      await losslessWebp(await screenshot(), async () => growingSharp(), {
+        ...within(),
+        mustPay: false,
+      }),
+    ).toEqual(DECLINED);
   });
 
   test("leaves it untried without a second to encode in, or without sharp", async () => {
