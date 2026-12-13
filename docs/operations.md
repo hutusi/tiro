@@ -132,8 +132,13 @@ endpoint works.
   - `kept the WebP already stored (…): <url>` is the same, for a re-clipped
     image the article already held as WebP. The file it had is kept.
   - Images keep the format the vault already has them in, even when their
-    article is re-clipped: a PNG stays a PNG and a WebP stays a WebP.
-    Converting them by hand would only grow the repo, because git keeps the
+    article is re-clipped: a PNG stays a PNG, and a WebP stays a WebP
+    however little it saves. The one exception is a re-clip whose new
+    download WebP cannot hold exactly (16-bit, say, or animated) or would
+    hold in more bytes than the PNG. That image is stored as
+    `<hash>.png`, and a collection `cover:` naming the WebP falls back, as
+    it does whenever a re-clip changes an image's source. Converting
+    images by hand would only grow the repo, because git keeps the
     originals in history.
 - **Translation speed** is governed by `translation.batch_chars` (default
   10000): chars of source text per LLM call. Bigger batches = fewer, faster
