@@ -74,10 +74,6 @@ export interface RetagDeps {
   log?: (message: string) => void;
 }
 
-/** Same as `backfill-titles`: every call is the same small request, so three
- * failures in a row are one failure repeated. */
-const CONSECUTIVE_FAILURE_LIMIT = 3;
-
 /**
  * Whether tags, already respelled, are in the vault's form: `MIN_TAGS` to
  * `TAG_LIMIT` of them, none in kana or hangul, none still `undecided`. An
@@ -236,7 +232,7 @@ export async function retagVault(
     return report;
   }
 
-  const breaker = createBreaker(CONSECUTIVE_FAILURE_LIMIT);
+  const breaker = createBreaker();
   let stopped = false;
   let attempted = 0;
 

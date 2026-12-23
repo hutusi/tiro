@@ -18,11 +18,6 @@ import type {
 } from "./run-context.ts";
 import { buildVocabulary } from "./tag-policy.ts";
 
-/** Outages in a row before a run stops starting articles (ADR 0032). Three,
- * like `backfill-titles`: one is noise, two can be a coincidence, and each
- * costs an article its full retries against a provider that is not there. */
-export const PROVIDER_FAILURE_LIMIT = 3;
-
 export async function loadVaultConfig(vaultDir: string): Promise<TiroConfig> {
   return parseTiroConfig(await Bun.file(`${vaultDir}/config/tiro.yml`).text());
 }
@@ -55,7 +50,7 @@ export async function runPipeline(
     deps.deadline ?? createDeadline(config.processing.run_budget_ms);
   // Outages only: an article that fails on its own content says nothing about
   // the next one, so it neither counts nor resets the streak (ADR 0032).
-  const outages = createBreaker(PROVIDER_FAILURE_LIMIT);
+  const outages = createBreaker();
 
   // Before discovery, so a link saved since the last run is a stub by the
   // time articles are chosen, and is processed in this run. Not under --slug:

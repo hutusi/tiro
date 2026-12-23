@@ -55,15 +55,6 @@ export interface BackfillDeps {
   log?: (message: string) => void;
 }
 
-/**
- * Three consecutive failures ends the run.
- *
- * A dead provider otherwise costs 39 articles x maxRetries x the request
- * timeout before anyone sees a result, and every one of those failures is the
- * same failure. Same reasoning as the timeout-attempt limit in the chat client.
- */
-const CONSECUTIVE_FAILURE_LIMIT = 3;
-
 export async function backfillTitles(
   vaultDir: string,
   config: TiroConfig,
@@ -89,7 +80,7 @@ export async function backfillTitles(
     invalid: [],
   };
 
-  const breaker = createBreaker(CONSECUTIVE_FAILURE_LIMIT);
+  const breaker = createBreaker();
   let stopped = false;
 
   for (const entry of articleEntries(vaultDir)) {
