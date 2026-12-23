@@ -2,10 +2,6 @@ import {
   needsProcessing,
   normalizeTag,
   normalizeTags,
-  parseArticle,
-  parseSite,
-  SITES_DIR,
-  siteRef,
   TAG_LIMIT,
 } from "@tiro/shared";
 import {
@@ -14,6 +10,7 @@ import {
   spellingOf,
   undecided,
 } from "./tag-policy.ts";
+import { articleEntries, siteEntries } from "./vault-walk.ts";
 
 export interface TaggedArticle {
   slug: string;
@@ -149,46 +146,13 @@ export function tagReport(
 export async function readTaggedArticles(
   vaultDir: string,
 ): Promise<{ articles: TaggedArticle[]; unreadable: number }> {
-  const articlesDir = `${vaultDir}/articles`;
-  const relPaths = Array.from(
-    new Bun.Glob("*/index.md").scanSync({ cwd: articlesDir }),
-  ).sort();
   const articles: TaggedArticle[] = [];
   let unreadable = 0;
-  for (const relPath of relPaths) {
-    const [slug] = relPath.split("/");
-    if (slug === undefined) continue;
+  for (const entry of [...articleEntries(vaultDir), ...siteEntries(vaultDir)]) {
     try {
-      const { frontmatter } = parseArticle(
-        await Bun.file(`${articlesDir}/${relPath}`).text(),
-      );
+      const { frontmatter } = await entry.read();
       articles.push({
-        slug,
-        tags: frontmatter.tags ?? [],
-        processed: !needsProcessing(frontmatter),
-      });
-    } catch {
-      unreadable += 1;
-    }
-  }
-  const sitesDir = `${vaultDir}/${SITES_DIR}`;
-  let sitePaths: string[] = [];
-  try {
-    sitePaths = Array.from(
-      new Bun.Glob("*/index.md").scanSync({ cwd: sitesDir }),
-    ).sort();
-  } catch {
-    // No `sites/` is no sites.
-  }
-  for (const relPath of sitePaths) {
-    const [slug] = relPath.split("/");
-    if (slug === undefined) continue;
-    try {
-      const { frontmatter } = parseSite(
-        await Bun.file(`${sitesDir}/${relPath}`).text(),
-      );
-      articles.push({
-        slug: siteRef(slug),
+        slug: entry.ref,
         tags: frontmatter.tags ?? [],
         processed: !needsProcessing(frontmatter),
       });

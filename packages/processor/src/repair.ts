@@ -12,6 +12,7 @@ import {
 } from "@tiro/shared";
 import { TRANSLATION_CACHE_FILE } from "./llm/cache.ts";
 import { fullWidthProse } from "./llm/punctuation.ts";
+import { articleEntries } from "./vault-walk.ts";
 
 /**
  * Repair markdown that the clipper wrote before its Turndown defects were
@@ -627,22 +628,16 @@ export async function repairVault(
   vaultDir: string,
   options: RepairOptions = {},
 ): Promise<RepairReport> {
-  const articlesDir = `${vaultDir}/articles`;
   const repaired: RepairedArticle[] = [];
   const refused: { slug: string; errors: string[] }[] = [];
   let scanned = 0;
 
-  const relPaths = Array.from(
-    new Bun.Glob("*/index.md").scanSync({ cwd: articlesDir }),
-  ).sort();
-
-  for (const relPath of relPaths) {
-    const [slug] = relPath.split("/");
-    if (slug === undefined) continue;
+  // The files are read here rather than parsed: a repair edits their text, and
+  // has to keep the frontmatter byte for byte.
+  for (const { slug, dirAbs, indexAbs } of articleEntries(vaultDir)) {
     if (options.slug !== undefined && options.slug !== slug) continue;
     scanned += 1;
 
-    const indexAbs = `${articlesDir}/${relPath}`;
     const indexText = await Bun.file(indexAbs).text();
     const zhAbs = `${vaultDir}/${translationPath(slug)}`;
     const zhFile = Bun.file(zhAbs);
@@ -658,7 +653,7 @@ export async function repairVault(
     // author's, and zh.md carries no frontmatter to step around.
     const newZh =
       zhText === null ? null : fullWidthProse(repairFile(zhText, context));
-    const cacheAbs = `${articlesDir}/${slug}/${TRANSLATION_CACHE_FILE}`;
+    const cacheAbs = `${dirAbs}/${TRANSLATION_CACHE_FILE}`;
     const newCache = await repairedCheckpoint(cacheAbs);
 
     const files: string[] = [];

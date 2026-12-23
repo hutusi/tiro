@@ -1,9 +1,10 @@
-import { parseArticle, stringifyArticle } from "@tiro/shared";
+import { type ParsedArticle, stringifyArticle } from "@tiro/shared";
 import { modelFor, type TiroConfig } from "@tiro/shared/config";
 import { createBreaker } from "./breaker.ts";
 import { createDeadline, type Deadline } from "./deadline.ts";
 import type { ChatFn } from "./llm/client.ts";
 import { translateTitle } from "./llm/title.ts";
+import { articleEntries } from "./vault-walk.ts";
 
 /**
  * Fill `title_zh` on articles the processor finished before the field existed
@@ -79,7 +80,6 @@ export async function backfillTitles(
   const model = modelFor(config, "summary");
   const target = config.translation.target;
 
-  const articlesDir = `${vaultDir}/articles`;
   const report: BackfillReport = {
     scanned: 0,
     filled: [],
@@ -89,16 +89,11 @@ export async function backfillTitles(
     invalid: [],
   };
 
-  const relPaths = Array.from(
-    new Bun.Glob("*/index.md").scanSync({ cwd: articlesDir }),
-  ).sort();
-
   const breaker = createBreaker(CONSECUTIVE_FAILURE_LIMIT);
   let stopped = false;
 
-  for (const relPath of relPaths) {
-    const [slug] = relPath.split("/");
-    if (slug === undefined) continue;
+  for (const entry of articleEntries(vaultDir)) {
+    const { slug } = entry;
     if (options.slug !== undefined && options.slug !== slug) continue;
 
     // Counted before the read, the way `repairVault` does it: an article that
@@ -106,16 +101,15 @@ export async function backfillTitles(
     // to do" rather than "the one you named is broken".
     report.scanned += 1;
 
-    const indexAbs = `${articlesDir}/${relPath}`;
-    let parsed: ReturnType<typeof parseArticle>;
+    let parsed: ParsedArticle;
     try {
-      parsed = parseArticle(await Bun.file(indexAbs).text());
+      parsed = await entry.read();
     } catch (error) {
       // One unreadable article never wedges the batch — the same isolation
       // `run` gives a failing article (invariant 7). It is still counted
       // against the command's exit status by the caller: it got no title, and
       // nothing else will say so.
-      report.invalid.push({ path: relPath, error: String(error) });
+      report.invalid.push({ path: `${slug}/index.md`, error: String(error) });
       continue;
     }
     const { frontmatter, body } = parsed;
@@ -184,7 +178,7 @@ export async function backfillTitles(
         // pure-reordering diff.
         const { title_zh: _stale, ...previous } = frontmatter;
         await Bun.write(
-          indexAbs,
+          entry.indexAbs,
           stringifyArticle({ ...previous, title_zh: titleZh }, body),
         );
         report.filled.push({ slug, title: frontmatter.title, titleZh });
