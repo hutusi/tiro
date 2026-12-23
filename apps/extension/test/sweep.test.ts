@@ -1,6 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { clipPage } from "@tiro/clip";
-import { Window } from "happy-dom";
 import {
   backfill,
   countMarkdown,

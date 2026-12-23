@@ -492,7 +492,7 @@ async function main(): Promise<void> {
       const m = messages(locale);
       localize(locale, m);
       const { collectionFixtures } = await import("./fixtures.ts");
-      const fixture = collectionFixtures(m)[collectionsName];
+      const fixture = collectionFixtures()[collectionsName];
       el.label.textContent = m.labelTiroPage;
       el.clip.hidden = true;
       if (fixture !== undefined) applyCollections(collectionsView(fixture, m));
@@ -1964,7 +1964,7 @@ async function main(): Promise<void> {
         );
         leadRepair = {
           ...repair,
-          step: outcome.kind === "added" ? "added" : outcome.kind,
+          step: outcome.kind,
           problem: null,
         };
       } catch (error) {

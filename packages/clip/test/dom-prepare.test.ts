@@ -2656,7 +2656,7 @@ describe("a footnote reference the page replaced with a button", () => {
   test("an image-only reference clips like the page before its script ran", () => {
     const picture = '<img src="https://x.test/m.png" alt="note 1">';
     const withRef = (reference: string) =>
-      `<p>Text<sup>${reference}</sup>.</p>` + notes(note("fn-1", "fnref-1"));
+      `<p>Text<sup>${reference}</sup>.</p>${notes(note("fn-1", "fnref-1"))}`;
     const md = clipped(withRef(`<button id="fnref-1">${picture}</button>`));
     expect(md).toContain("[![note 1](https://x.test/m.png)](#fn-1)");
     expect(md).toBe(

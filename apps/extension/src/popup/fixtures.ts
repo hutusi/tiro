@@ -536,9 +536,7 @@ function siteFixtures(m: Messages): Record<string, PopupState> {
  * in a `build:dev` build. Same contract as the clip fixtures above — painted
  * before any `chrome.*` call, so `dist/` served over plain HTTP shows them.
  */
-export function collectionFixtures(
-  m: Messages,
-): Record<string, CollectionsState> {
+export function collectionFixtures(): Record<string, CollectionsState> {
   const at = "2026-09-22T10:00:00.000Z";
   const article: TiroPage = {
     kind: "article",

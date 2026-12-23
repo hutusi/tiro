@@ -49,7 +49,7 @@ describe("enqueue", () => {
   test("undoing a sent op is a change even while the page is stale", () => {
     const sent = settleFlush(
       enqueue([], toggle("add"), false),
-      new Set(["op" + n]),
+      new Set([`op${n}`]),
       new Set(),
       T,
     );
@@ -62,7 +62,7 @@ describe("enqueue", () => {
   test("re-toggling to what a sent op already holds keeps the overlay", () => {
     const sent = settleFlush(
       enqueue([], toggle("add"), false),
-      new Set(["op" + n]),
+      new Set([`op${n}`]),
       new Set(),
       T,
     );
