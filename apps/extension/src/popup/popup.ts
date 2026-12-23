@@ -37,7 +37,6 @@ import {
   type ClipResultMessage,
   isClipResult,
 } from "../messages.ts";
-import { restoreLead } from "../restore-lead.ts";
 import {
   acceptDisclosure,
   isConfigComplete,
@@ -52,6 +51,7 @@ import { parseTiroPage, readTiroMarker, type TiroPage } from "../tiro-page.ts";
 import { createCollections } from "./collections.ts";
 import { afterClipView, collectionsView } from "./collections-view.ts";
 import { el } from "./elements.ts";
+import { createLeadRepair } from "./lead.ts";
 import { apply, applyCollections, localize, pictureUrls } from "./paint.ts";
 import { createRemoval } from "./removal.ts";
 import {
@@ -263,6 +263,7 @@ async function main(): Promise<void> {
   const tabId = tab.id;
   const tabUrl = tab.url;
   const site = createSiteSaving(context, tabId, removal, collections);
+  const lead = createLeadRepair(context, removal, site);
 
   /**
    * What `prepare` has made of the tab. Until it says "ordinary", no clip
@@ -530,11 +531,7 @@ async function main(): Promise<void> {
       session.clippedAt = await lastClippedAt(config, slug);
       if (session.clippedAt !== null) {
         removal.offer(slug);
-        session.lead = {
-          step: "offered",
-          vault: `${config.owner}/${config.repo}`,
-          problem: null,
-        };
+        lead.offer();
       }
       if (session.clippedAt !== null && homepage !== undefined) {
         session.previousLinks = {
@@ -892,51 +889,6 @@ async function main(): Promise<void> {
     if (!collections.onTiroPage()) render();
     if (collections.shown()) collections.paint();
   }
-
-  el.leadOffer.addEventListener("click", () => {
-    const payload = session.body?.payload ?? null;
-    const lead = payload?.lead ?? "";
-    if (
-      payload === null ||
-      lead === "" ||
-      session.lead === null ||
-      session.lead.step === "adding" ||
-      session.committing ||
-      removal.holds() ||
-      site.holds()
-    ) {
-      return;
-    }
-    const repair = session.lead;
-    void (async () => {
-      session.lead = { ...repair, step: "adding", problem: null };
-      render();
-      try {
-        // Filed where a clip of this body would be: the payload's URL, the
-        // one `commitClip` derives the slug from.
-        const slug = await slugForUrl(payload.url);
-        const outcome = await restoreLead(
-          config,
-          slug,
-          { markdown: lead, hasMath: payload.hasMath },
-          payload.markdown,
-        );
-        session.lead = {
-          ...repair,
-          step: outcome.kind,
-          problem: null,
-        };
-      } catch (error) {
-        console.error("adding the lead failed:", error);
-        session.lead = {
-          ...repair,
-          step: "failed",
-          problem: describeClipError(error, m),
-        };
-      }
-      render();
-    })();
-  });
 
   // The page is read to build the preview, which happens before the Clip
   // click — so the disclosure has to gate the extraction itself, not the
