@@ -12,7 +12,7 @@
  */
 import Base from "../layouts/Base.astro";
 import { tagIndex } from "../lib/articles.ts";
-import type { SearchData } from "../lib/search-page.ts";
+import { POPULAR, type SearchData } from "../lib/search-page.ts";
 import { resultsLabel, STRINGS } from "../lib/strings.ts";
 
 const t = STRINGS.search;
@@ -106,7 +106,7 @@ const searchData = JSON.stringify({
       </h2>
       <div class="chips" id="tag-chips">
         {
-          tags.slice(0, 20).map((tag) => (
+          tags.slice(0, POPULAR).map((tag) => (
             <a class="chip" href={tag.h}>
               <span>
                 <span class="hash">#</span>

@@ -4,7 +4,7 @@
  * draws both. `pages/search.astro` holds the markup and hands over the data.
  *
  * Runs in the reader's browser. Everything it puts on the page is text except
- * a passage's `<mark>`s; see `render`.
+ * a passage's `<mark>`s; see `resultRow`.
  */
 
 /** A tag as the page carries it: its label, its page, how many it holds. */
@@ -68,6 +68,121 @@ export interface Pagefind {
   ): Promise<{ results: Match[] } | null>;
 }
 
+/** Result bodies load lazily (`result.data()`), so a broad query shows the
+ * first page and a button for the rest rather than fetching every match. */
+const PAGE = 30;
+/** How many matching tags to show beside articles; a `#` query, which is about
+ * nothing but tags, shows them all. */
+const TAG_LIMIT = 12;
+/** How many tags to offer when nothing is typed, as the page is served and
+ * again once a query is cleared. */
+export const POPULAR = 20;
+
+function el<K extends keyof HTMLElementTagNameMap>(
+  doc: Document,
+  tag: K,
+  className?: string,
+  text?: string,
+): HTMLElementTagNameMap[K] {
+  const node = doc.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+/** The tags whose names hold `q`, most used first; the popular few for an
+ * empty one. The limit is for a query's matches only: with nothing typed the
+ * matches are already the popular few, all of which the page showed before
+ * anything was typed. */
+function matchingTags(tags: SearchTag[], q: string, all: boolean): SearchTag[] {
+  if (q === "") return tags.slice(0, POPULAR);
+  const matches = tags.filter((tag) => tag.l.toLowerCase().includes(q));
+  return all ? matches : matches.slice(0, TAG_LIMIT);
+}
+
+/** A tag, with the part that matched marked as Pagefind marks a passage. */
+function tagChip(doc: Document, tag: SearchTag, q: string): HTMLElement {
+  const chip = el(doc, "a", "chip");
+  chip.href = tag.h;
+  const name = el(doc, "span");
+  name.append(el(doc, "span", "hash", "#"));
+  const at = q === "" ? -1 : tag.l.toLowerCase().indexOf(q);
+  if (at === -1) {
+    name.append(tag.l);
+  } else {
+    name.append(
+      tag.l.slice(0, at),
+      el(doc, "mark", "", tag.l.slice(at, at + q.length)),
+      tag.l.slice(at + q.length),
+    );
+  }
+  chip.append(name, el(doc, "span", "n", String(tag.n)));
+  return chip;
+}
+
+/** The picture beside a result, or its site's first letter. */
+function resultTile(doc: Document, meta: SearchResult["meta"]): HTMLElement {
+  if (meta.thumb) {
+    const picture = el(doc, "img", "tile");
+    picture.src = meta.thumb;
+    picture.alt = "";
+    picture.loading = "lazy";
+    return picture;
+  }
+  const letter = (meta.domain ?? "")
+    .replace(/^www\./, "")
+    .slice(0, 1)
+    .toUpperCase();
+  const tile = el(doc, "span", "tile", letter);
+  tile.setAttribute("aria-hidden", "true");
+  return tile;
+}
+
+/** A result, drawn as the library draws a row. */
+function resultRow(
+  doc: Document,
+  { url, excerpt: passage, meta: m }: SearchResult,
+  siteLabel: string,
+): HTMLElement {
+  const body = el(doc, "div", "body");
+  const meta = el(doc, "p", "meta");
+  // A saved site's page says what it is (ADR 0055), so a result is never
+  // taken for an article to read.
+  for (const part of [
+    m.kind === "site" ? siteLabel : null,
+    m.domain,
+    m.minutes,
+    m.date,
+  ]) {
+    if (part) meta.append(el(doc, "span", "", part));
+  }
+  const title = el(doc, "h3", "title");
+  const link = el(doc, "a", "", m.title);
+  link.href = url;
+  title.append(link);
+  body.append(meta, title);
+  if (m.title_zh) {
+    const zh = el(doc, "p", "title-zh", m.title_zh);
+    zh.lang = "zh-CN";
+    body.append(zh);
+  }
+  const excerpt = el(doc, "p", "excerpt");
+  // Pagefind escapes indexed text and adds only <mark>; nothing else is
+  // ever injected as HTML on this page.
+  excerpt.innerHTML = passage;
+  body.append(excerpt);
+  if (m.category || m.tags) {
+    const terms = el(doc, "p", "terms");
+    if (m.category) terms.append(el(doc, "span", "category", m.category));
+    if (m.tags) terms.append(el(doc, "span", "", m.tags));
+    body.append(terms);
+  }
+  const item = el(doc, "li");
+  item.append(resultTile(doc, m), body);
+  return item;
+}
+
+/** Wire the page up. Call it once, after the page's markup is there. */
 export function installSearch(
   doc: Document,
   { tags, labels }: SearchData,
@@ -87,13 +202,6 @@ export function installSearch(
   const tagSection = byId("tag-matches");
   const tagHeading = byId("tag-heading");
   const chips = byId("tag-chips");
-  // Result bodies load lazily (`result.data()`), so a broad query shows the
-  // first page and a button for the rest rather than fetching every match.
-  const PAGE = 30;
-  // How many matching tags to show beside articles; a `#` query, which is
-  // about nothing but tags, shows them all.
-  const TAG_LIMIT = 12;
-  const POPULAR = 20;
 
   // Pagefind's bundle is written by `pagefind --site dist` after the build,
   // so in `astro dev` the import rejects and the notice explains why. In
@@ -110,110 +218,13 @@ export function installSearch(
     }
   })();
 
-  const el = <K extends keyof HTMLElementTagNameMap>(
-    tag: K,
-    className?: string,
-    text?: string,
-  ): HTMLElementTagNameMap[K] => {
-    const node = doc.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined) node.textContent = text;
-    return node;
-  };
-
-  // The tags whose names hold the query, most used first, with the matched
-  // part marked as Pagefind marks a passage.
   const showTags = (query: string, all: boolean) => {
     const q = query.toLowerCase();
-    const matches =
-      q === ""
-        ? tags.slice(0, POPULAR)
-        : tags.filter((tag) => tag.l.toLowerCase().includes(q));
-    // The limit is for a query's matches only. With nothing typed the
-    // matches are already the popular few, all of which the page showed
-    // before anything was typed.
-    const shown = all || q === "" ? matches : matches.slice(0, TAG_LIMIT);
+    const shown = matchingTags(tags, q, all);
     tagHeading.textContent =
       (q === "" ? tagHeading.dataset.idle : tagHeading.dataset.busy) ?? "";
     tagSection.hidden = shown.length === 0;
-    chips.replaceChildren(
-      ...shown.map((tag) => {
-        const chip = el("a", "chip");
-        chip.href = tag.h;
-        const name = el("span");
-        name.append(el("span", "hash", "#"));
-        const at = q === "" ? -1 : tag.l.toLowerCase().indexOf(q);
-        if (at === -1) {
-          name.append(tag.l);
-        } else {
-          name.append(
-            tag.l.slice(0, at),
-            el("mark", "", tag.l.slice(at, at + q.length)),
-            tag.l.slice(at + q.length),
-          );
-        }
-        chip.append(name, el("span", "n", String(tag.n)));
-        return chip;
-      }),
-    );
-  };
-
-  const render = (result: SearchResult) => {
-    const m = result.meta;
-    const item = el("li");
-    let tile: HTMLElement;
-    if (m.thumb) {
-      const picture = el("img", "tile");
-      picture.src = m.thumb;
-      picture.alt = "";
-      picture.loading = "lazy";
-      tile = picture;
-    } else {
-      tile = el(
-        "span",
-        "tile",
-        (m.domain ?? "")
-          .replace(/^www\./, "")
-          .slice(0, 1)
-          .toUpperCase(),
-      );
-      tile.setAttribute("aria-hidden", "true");
-    }
-    const body = el("div", "body");
-    const meta = el("p", "meta");
-    // A saved site's page says what it is (ADR 0055), so a result is never
-    // taken for an article to read.
-    for (const part of [
-      m.kind === "site" ? labels.site : null,
-      m.domain,
-      m.minutes,
-      m.date,
-    ]) {
-      if (part) meta.append(el("span", "", part));
-    }
-    const title = el("h3", "title");
-    const link = el("a", "", m.title);
-    link.href = result.url;
-    title.append(link);
-    body.append(meta, title);
-    if (m.title_zh) {
-      const zh = el("p", "title-zh", m.title_zh);
-      zh.lang = "zh-CN";
-      body.append(zh);
-    }
-    const excerpt = el("p", "excerpt");
-    // Pagefind escapes indexed text and adds only <mark>; nothing else is
-    // ever injected as HTML on this page.
-    excerpt.innerHTML = result.excerpt;
-    body.append(excerpt);
-    if (m.category || m.tags) {
-      const terms = el("p", "terms");
-      if (m.category) terms.append(el("span", "category", m.category));
-      if (m.tags) terms.append(el("span", "", m.tags));
-      body.append(terms);
-    }
-    item.append(tile, body);
-    return item;
+    chips.replaceChildren(...shown.map((tag) => tagChip(doc, tag, q)));
   };
 
   // Every keystroke is a new request; anything older that resolves later
@@ -237,6 +248,13 @@ export function installSearch(
     location.replace(url.href);
   };
 
+  const offerRetry = (id: number) => {
+    failed = id;
+    more.textContent = labels.retry;
+    more.hidden = false;
+    more.disabled = false;
+  };
+
   const showPage = async (results: Match[], from: number, id: number) => {
     const slice = results.slice(from, from + PAGE);
     // Consume the page before awaiting: a second click while the bodies
@@ -250,17 +268,12 @@ export function installSearch(
     try {
       data = await Promise.all(slice.map((r) => r.data()));
     } catch {
-      if (id === request) {
-        failed = id;
-        more.textContent = labels.retry;
-        more.hidden = false;
-        more.disabled = false;
-      }
+      if (id === request) offerRetry(id);
       return;
     }
     more.disabled = false;
     if (id !== request) return;
-    const items = data.map(render);
+    const items = data.map((body) => resultRow(doc, body, labels.site));
     if (from === 0) list.replaceChildren(...items);
     else list.append(...items);
     const shown = from + slice.length;
@@ -308,9 +321,7 @@ export function installSearch(
       if (id !== request) return;
       clear();
       articles.hidden = false;
-      failed = id;
-      more.textContent = labels.retry;
-      more.hidden = false;
+      offerRetry(id);
       return;
     }
     if (response === null || id !== request) return;
@@ -344,5 +355,7 @@ export function installSearch(
     }
   });
 
+  // A query from the address, or whatever was typed before this ran; the
+  // script beside the box in `search.astro` has the first of those in it.
   if (input.value !== "") search();
 }
