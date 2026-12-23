@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { Window } from "happy-dom";
+import { installSearch } from "../src/lib/search-page.ts";
 
 /**
  * The search page's script, run against the elements it looks for, with
@@ -132,18 +133,6 @@ function boxScript(): string {
   return body;
 }
 
-function script(): string {
-  const page = readFileSync(
-    new URL("../src/pages/search.astro", import.meta.url),
-    "utf8",
-  );
-  const body = /<script\s+define:vars=\{\{[\s\S]*?\}\}\s*>([\s\S]*?)<\/script>/
-    .exec(page)?.[1]
-    ?.replace('import("/pagefind/pagefind.js")', "loadPagefind()");
-  if (!body?.includes("loadPagefind()")) throw new Error("no search script");
-  return body;
-}
-
 export function openSearch(options: PageOptions = {}) {
   const {
     tags = [],
@@ -221,15 +210,12 @@ export function openSearch(options: PageOptions = {}) {
   if (early) type();
   new Function("document", "location", boxScript())(document, location);
   if (!early) type();
-  new Function(
-    "TAGS",
-    "T",
-    "document",
-    "location",
-    "Event",
-    "loadPagefind",
-    script(),
-  )(tags, LABELS, document, location, window.Event, loadPagefind);
+  installSearch(
+    document as unknown as Document,
+    { tags, labels: LABELS },
+    loadPagefind,
+    location,
+  );
 
   const at = (id: string) => {
     const node = document.getElementById(id);

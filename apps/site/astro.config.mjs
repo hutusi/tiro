@@ -1,6 +1,7 @@
 import sitemap from "@astrojs/sitemap";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "astro/config";
+import { shipsInPage } from "./src/lib/page-scripts.ts";
 import { isSitemapEligible } from "./src/lib/unlisted-slugs.ts";
 import { vaultWatcher } from "./src/lib/vault-watch.ts";
 
@@ -26,5 +27,6 @@ export default defineConfig({
   integrations: [sitemap({ filter: isSitemapEligible }), vaultWatcher()],
   vite: {
     plugins: [tailwindcss()],
+    build: { assetsInlineLimit: shipsInPage },
   },
 });
