@@ -4,6 +4,7 @@
  * the loop that runs it.
  */
 
+import type { TiroConfig } from "@tiro/shared/config";
 import type { Deadline } from "./deadline.ts";
 import type { InboxReport } from "./inbox.ts";
 import type { ChatFn, FetchLike } from "./llm/client.ts";
@@ -29,6 +30,28 @@ export interface Tagging {
   aliases: ReadonlyMap<string, string | null>;
   /** The vault's recurring tags, most used first. */
   vocabulary: readonly string[];
+}
+
+/**
+ * What every stage of a run works with, settled once by `runPipeline` before
+ * any item starts. The stages take it whole, so one that needs another part
+ * of it does not change every signature on the way there.
+ */
+export interface RunContext {
+  config: TiroConfig;
+  chat: ChatFn;
+  /** How stages reach the network, to be spread into their options: empty
+   * unless a caller injected its own, and then the stage's defaults apply. */
+  network: Pick<PipelineDeps, "fetchImpl" | "resolveHost">;
+  now: () => Date;
+  deadline: Deadline;
+  /** A forced redo asks for the work to be done again, which for a checkpoint
+   * means starting from nothing rather than resuming. */
+  force: boolean;
+  tagging: Tagging;
+  /** What the run did, added to as it goes. */
+  report: PipelineReport;
+  log: (message: string) => void;
 }
 
 export interface PipelineOptions {

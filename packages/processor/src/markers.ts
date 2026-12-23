@@ -7,11 +7,7 @@
 
 import { stringifyArticle, stringifySite } from "@tiro/shared";
 import type { DiscoveredArticle, DiscoveredSite } from "./discover.ts";
-import {
-  type PipelineOptions,
-  type PipelineReport,
-  PROCESSOR_VERSION,
-} from "./run-context.ts";
+import { PROCESSOR_VERSION, type RunContext } from "./run-context.ts";
 
 /**
  * Return a budget-deferred article to the pending pool.
@@ -33,10 +29,9 @@ import {
  */
 export async function markPending(
   article: DiscoveredArticle,
-  options: PipelineOptions,
-  log: (message: string) => void,
+  { force, log }: RunContext,
 ): Promise<void> {
-  if (options.force !== true) return; // unforced articles have no marker
+  if (!force) return; // unforced articles have no marker
   const { frontmatter, body } = article.parsed;
   if (frontmatter.tiro.processed_at === undefined) return;
   const {
@@ -54,10 +49,9 @@ export async function markPending(
 /** `markPending` for a site: only a forced run has a marker to clear. */
 export async function markSitePending(
   site: DiscoveredSite,
-  options: PipelineOptions,
-  log: (message: string) => void,
+  { force, log }: RunContext,
 ): Promise<void> {
-  if (options.force !== true) return;
+  if (!force) return;
   const { frontmatter, body } = site.parsed;
   if (frontmatter.tiro.processed_at === undefined) return;
   const {
@@ -82,9 +76,7 @@ export async function markSitePending(
 export async function settleRefusal(
   article: DiscoveredArticle,
   reason: string,
-  now: () => Date,
-  report: PipelineReport,
-  log: (message: string) => void,
+  { now, report, log }: RunContext,
 ): Promise<void> {
   const { frontmatter, body } = article.parsed;
   const {

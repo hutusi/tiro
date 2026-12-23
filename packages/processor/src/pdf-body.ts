@@ -1,8 +1,7 @@
 /** A PDF article's body, and the checkpoint that makes building one
  * resumable. The conversion itself is `pdf.ts`. */
 
-import { modelFor, type TiroConfig } from "@tiro/shared/config";
-import type { Deadline } from "./deadline.ts";
+import { modelFor } from "@tiro/shared/config";
 import type { DiscoveredArticle } from "./discover.ts";
 import {
   discardTranslationCache,
@@ -16,7 +15,7 @@ import {
   pdfSource,
   restructurePdfText,
 } from "./pdf.ts";
-import type { PipelineDeps } from "./run-context.ts";
+import type { RunContext } from "./run-context.ts";
 
 /**
  * The body for a PDF article, however its bytes are reachable.
@@ -35,12 +34,9 @@ import type { PipelineDeps } from "./run-context.ts";
  */
 export async function pdfBody(
   article: DiscoveredArticle,
-  config: TiroConfig,
-  deps: PipelineDeps,
-  log: (message: string) => void,
-  deadline: Deadline,
-  force: boolean,
+  run: RunContext,
 ): Promise<Pick<PdfConversion, "markdown" | "title">> {
+  const { config, deadline, log } = run;
   const { frontmatter } = article.parsed;
   const source = pdfSource(frontmatter);
 
@@ -64,7 +60,7 @@ export async function pdfBody(
     // (invariant 8).
     stageTimeoutMs: config.pdf.stage_timeout_ms,
     deadline,
-    chat: deps.chat,
+    chat: run.chat,
     model: modelFor(config, "summary"),
     requestMs: config.llm.timeout_ms,
     // Its own checkpoint beside the translation one, so a long PDF resumes
@@ -75,10 +71,8 @@ export async function pdfBody(
     // the import: see `PdfSource`.
     cache: await loadPdfCheckpoint(
       `${article.dirAbs}/${PDF_CACHE_FILE}`,
-      modelFor(config, "summary"),
       source.kind === "extracted" ? source.stamp : undefined,
-      force,
-      log,
+      run,
     ),
     log,
   };
@@ -99,10 +93,7 @@ export async function pdfBody(
     maxPages: config.pdf.max_pages,
     minCharsPerPage: config.pdf.min_chars_per_page,
     minPageCoverage: config.pdf.min_page_coverage,
-    ...(deps.fetchImpl !== undefined ? { fetchImpl: deps.fetchImpl } : {}),
-    ...(deps.resolveHost !== undefined
-      ? { resolveHost: deps.resolveHost }
-      : {}),
+    ...run.network,
   });
   return { markdown, ...(title !== undefined ? { title } : {}) };
 }
@@ -130,14 +121,12 @@ export async function pdfBody(
  */
 async function loadPdfCheckpoint(
   pathAbs: string,
-  model: string,
   stamp: string | undefined,
-  force: boolean,
-  log: (message: string) => void,
+  { config, force, log }: RunContext,
 ): Promise<TranslationCache> {
   const header = {
     target: "pdf",
-    model,
+    model: modelFor(config, "summary"),
     ...(stamp !== undefined ? { stamp } : {}),
   };
   if (!force) return loadTranslationCache(pathAbs, header, log);

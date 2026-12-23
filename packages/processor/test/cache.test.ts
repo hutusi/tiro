@@ -136,7 +136,7 @@ describe("loadTranslationCache", () => {
   test("rejects a checkpoint whose entries are not all strings", async () => {
     // Valid JSON that clears every structural guard. A non-string value would
     // reach translateBlocks' join as `translated[i].trim()` and throw, which
-    // escapes processOne and leaves the article pending — then throws again on
+    // escapes processArticle and leaves the article pending — then throws again on
     // every later run from the same file, so the failure never clears.
     const path = cachePath();
     writeFileSync(

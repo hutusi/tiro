@@ -8,13 +8,13 @@ import { drainInbox } from "./inbox.ts";
 import { detectLang } from "./language.ts";
 import { isProviderFailure } from "./llm/client.ts";
 import { markPending, markSitePending } from "./markers.ts";
-import { processOne } from "./process-article.ts";
+import { processArticle } from "./process-article.ts";
 import { processSite } from "./process-site.ts";
 import type {
   PipelineDeps,
   PipelineOptions,
   PipelineReport,
-  Tagging,
+  RunContext,
 } from "./run-context.ts";
 import { buildVocabulary } from "./tag-policy.ts";
 
@@ -85,9 +85,25 @@ export async function runPipeline(
   // the same list, and the order articles run in cannot change their tags.
   // Sites are tagged from the same vocabulary, and lend it their tags.
   const aliases = tagAliases(config.tags.aliases);
-  const tagging: Tagging = {
+  const tagging = {
     aliases,
     vocabulary: buildVocabulary([...tagLists, ...sites.tagLists], aliases),
+  };
+  const run: RunContext = {
+    config,
+    chat: deps.chat,
+    network: {
+      ...(deps.fetchImpl !== undefined ? { fetchImpl: deps.fetchImpl } : {}),
+      ...(deps.resolveHost !== undefined
+        ? { resolveHost: deps.resolveHost }
+        : {}),
+    },
+    now: deps.now ?? (() => new Date()),
+    deadline,
+    force: options.force === true,
+    tagging,
+    report,
+    log,
   };
   for (const bad of report.invalid)
     log(`invalid article skipped: ${bad.path}: ${bad.error}`);
@@ -95,7 +111,6 @@ export async function runPipeline(
     `${pending.length} article(s) to process${sites.pending.length > 0 ? `, and ${sites.pending.length} site(s)` : ""}`,
   );
 
-  const force = options.force === true;
   // Sites first. Each is one call to the model and nothing else, which makes
   // it cheaper than any article — the same cheapest-first rule `discover`
   // sorts articles by, for the same reason: a budget that runs out should run
@@ -105,8 +120,8 @@ export async function runPipeline(
       (site): WorkItem => ({
         ref: site.ref,
         dryRun: () => log(`[dry-run] would process ${site.ref}`),
-        process: () => processSite(site, config, deps, report, log, tagging),
-        markPending: () => markSitePending(site, options, log),
+        process: () => processSite(site, run),
+        markPending: () => markSitePending(site, run),
         // Nothing to undo: a site downloads nothing, and the one file in its
         // `assets/` is the screenshot its committed `index.md` names.
         rollback: async () => 0,
@@ -121,18 +136,8 @@ export async function runPipeline(
             detectLang(article.parsed.body, config.translation.cjk_threshold);
           log(`[dry-run] would process ${article.slug} (lang=${lang})`);
         },
-        process: () =>
-          processOne(
-            article,
-            config,
-            deps,
-            report,
-            log,
-            deadline,
-            force,
-            tagging,
-          ),
-        markPending: () => markPending(article, options, log),
+        process: () => processArticle(article, run),
+        markPending: () => markPending(article, run),
         // Images are downloaded before the LLM stages, so a failure leaves
         // files nothing references — and the workflow commits them
         // regardless. Reaching a failure proves index.md was never rewritten
@@ -159,8 +164,7 @@ export async function runPipeline(
     if (outages.tripped) {
       let haltedCount = 0;
       for (const candidate of work.slice(i)) {
-        if (await deferItem(candidate, report, log, report.halted))
-          haltedCount += 1;
+        if (await deferItem(candidate, run, report.halted)) haltedCount += 1;
       }
       log(
         `the provider failed ${outages.count} articles in a row; stopping, with ${haltedCount} article(s) left pending for the next run`,
@@ -177,7 +181,7 @@ export async function runPipeline(
       // in the summary after taking it out of the per-article line.
       let deferredCount = 0;
       for (const candidate of work.slice(i)) {
-        if (await deferItem(candidate, report, log)) deferredCount += 1;
+        if (await deferItem(candidate, run)) deferredCount += 1;
       }
       log(
         `run budget exhausted; ${deferredCount} article(s) left pending for the next run`,
@@ -198,7 +202,7 @@ export async function runPipeline(
         // matters too: DeadlineExceededError carries the fault observed as the
         // budget ran out, so a deferral actually caused by a 403 or a stuck
         // provider says so here instead of reading as routine.
-        if (await deferItem(item, report, log)) {
+        if (await deferItem(item, run)) {
           log(
             `run budget exhausted mid-article; ${item.ref} left pending with its checkpoint saved: ${String(error)}`,
           );
@@ -241,7 +245,7 @@ export async function runPipeline(
       if (outOfBudget) {
         let deferredCount = 0;
         for (const candidate of work.slice(i + 1)) {
-          if (await deferItem(candidate, report, log)) deferredCount += 1;
+          if (await deferItem(candidate, run)) deferredCount += 1;
         }
         if (deferredCount > 0) {
           log(
@@ -272,8 +276,7 @@ export async function runPipeline(
  */
 async function deferItem(
   item: WorkItem,
-  report: PipelineReport,
-  log: (message: string) => void,
+  { report, log }: RunContext,
   /** Where a successful deferral is booked: the budget's `skipped` unless the
    * caller is stopping for another reason. */
   into: string[] = report.skipped,

@@ -108,7 +108,7 @@ function settled(
  * The article's frontmatter with new tags, in the key order the processor
  * writes. Parsing returns the schema's order, which puts `title_zh` and
  * `summary_orig` before `tags`; the processor moves them after it (see the
- * write in `processOne`). Spreading the parsed object back out would reorder
+ * write in `processArticle`). Spreading the parsed object back out would reorder
  * those two keys on every bilingual article — 112 of the live vault's 181 —
  * burying the tag change in a diff of moved lines.
  */

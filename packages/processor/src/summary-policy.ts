@@ -5,7 +5,7 @@
 
 import { TAG_LIMIT } from "@tiro/shared";
 import { type SummaryResult, summaryIsFinished } from "./llm/summarize.ts";
-import type { Tagging } from "./run-context.ts";
+import type { RunContext } from "./run-context.ts";
 import { respell } from "./tag-policy.ts";
 
 /**
@@ -139,9 +139,7 @@ export function keptSummary(
 export function keepExistingTerms(
   produced: SummaryResult,
   frontmatter: { category?: string; tags?: string[] },
-  categories: readonly string[],
-  tagging: Tagging,
-  log: (line: string) => void,
+  { config, tagging, log }: RunContext,
 ): SummaryResult {
   if (produced.fromExcerpt !== true) return produced;
   // Respelled, not held to the model's policy: these were already the
@@ -153,7 +151,7 @@ export function keepExistingTerms(
   ).slice(0, TAG_LIMIT);
   const category =
     frontmatter.category !== undefined &&
-    categories.includes(frontmatter.category)
+    config.categories.includes(frontmatter.category)
       ? frontmatter.category
       : undefined;
   if (tags.length === 0 && category === undefined) return produced;

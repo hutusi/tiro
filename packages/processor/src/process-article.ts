@@ -7,8 +7,7 @@ import {
   splitBlocks,
   stringifyArticle,
 } from "@tiro/shared";
-import { modelFor, type TiroConfig } from "@tiro/shared/config";
-import type { Deadline } from "./deadline.ts";
+import { modelFor } from "@tiro/shared/config";
 import type { DiscoveredArticle } from "./discover.ts";
 import {
   discardCheckpointQuietly,
@@ -30,31 +29,18 @@ import { settleRefusal } from "./markers.ts";
 import { isPlaceholderTitle } from "./pdf.ts";
 import { pdfBody } from "./pdf-body.ts";
 import { isSettled } from "./refusal.ts";
-import {
-  type PipelineDeps,
-  type PipelineReport,
-  PROCESSOR_VERSION,
-  type Tagging,
-} from "./run-context.ts";
+import { PROCESSOR_VERSION, type RunContext } from "./run-context.ts";
 import {
   keepBetterSummary,
   keepExistingTerms,
   keptSummary,
 } from "./summary-policy.ts";
 
-export async function processOne(
+export async function processArticle(
   article: DiscoveredArticle,
-  config: TiroConfig,
-  deps: PipelineDeps,
-  report: PipelineReport,
-  log: (message: string) => void,
-  deadline: Deadline,
-  /** A forced redo asks for the work to be done again, which for a checkpoint
-   * means starting from nothing rather than resuming. */
-  force: boolean,
-  tagging: Tagging,
+  run: RunContext,
 ): Promise<void> {
-  const now = deps.now ?? (() => new Date());
+  const { config, now, deadline, force, tagging, report, log } = run;
   // Rebound when a saved link's page is fetched below: its title, excerpt and
   // source URL are the page's, and everything after — the summary's prompt,
   // the final write — has to see them (ADR 0034).
@@ -68,7 +54,7 @@ export async function processOne(
   // would classify an empty string.
   //
   // A refusal that retrying could change throws, and the catch around
-  // processOne leaves the article pending for a later run. One that retrying
+  // processArticle leaves the article pending for a later run. One that retrying
   // will not change — a 404, a scan, a page built by scripts — is settled
   // here instead: the article is marked processed with the reason, so no run
   // asks again until someone does with --force (ADR 0034).
@@ -86,10 +72,7 @@ export async function processOne(
         timeoutMs: config.fetch.timeout_ms,
         minChars: config.fetch.min_chars,
         deadline,
-        ...(deps.fetchImpl !== undefined ? { fetchImpl: deps.fetchImpl } : {}),
-        ...(deps.resolveHost !== undefined
-          ? { resolveHost: deps.resolveHost }
-          : {}),
+        ...run.network,
         log,
       });
       frontmatter = withLinkPage(frontmatter, page);
@@ -98,11 +81,7 @@ export async function processOne(
     if (frontmatter.tiro.source_media === "pdf") {
       const pdf = await pdfBody(
         { ...article, parsed: { ...article.parsed, frontmatter } },
-        config,
-        deps,
-        log,
-        deadline,
-        force,
+        run,
       );
       sourceBody = pdf.markdown;
       // The document names itself, and nothing before this could read it:
@@ -122,7 +101,7 @@ export async function processOne(
     }
   } catch (error) {
     if (!isSettled(error)) throw error;
-    await settleRefusal(article, String(error), now, report, log);
+    await settleRefusal(article, String(error), run);
     return;
   }
 
@@ -145,10 +124,7 @@ export async function processOne(
       config.images.stage_timeout_ms,
       Math.max(0, deadline.remainingMs()),
     ),
-    ...(deps.fetchImpl !== undefined ? { fetchImpl: deps.fetchImpl } : {}),
-    ...(deps.resolveHost !== undefined
-      ? { resolveHost: deps.resolveHost }
-      : {}),
+    ...run.network,
     log,
   });
   report.imagesDownloaded += imageResult.downloaded;
@@ -166,7 +142,7 @@ export async function processOne(
   const summary =
     kept ??
     (await summarize({
-      chat: deps.chat,
+      chat: run.chat,
       model: modelFor(config, "summary"),
       categories: config.categories,
       title: frontmatter.title,
@@ -186,9 +162,7 @@ export async function processOne(
     ? keepExistingTerms(
         keepBetterSummary(summary, frontmatter, log),
         frontmatter,
-        config.categories,
-        tagging,
-        log,
+        run,
       )
     : summary;
   if (chosen.failed) {
@@ -234,7 +208,7 @@ export async function processOne(
       );
     }
     const zhBody = await translateBlocks({
-      chat: deps.chat,
+      chat: run.chat,
       model: modelFor(config, "translation"),
       targetLang: config.translation.target,
       blocks,

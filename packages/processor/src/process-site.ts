@@ -1,17 +1,12 @@
 /** One saved site, from its screenshot and text to an introduction. */
 
 import { previewFile, stringifySite } from "@tiro/shared";
-import { modelFor, type TiroConfig } from "@tiro/shared/config";
+import { modelFor } from "@tiro/shared/config";
 import type { DiscoveredSite } from "./discover.ts";
 import { reconcileQuietly } from "./housekeeping.ts";
 import { detectLang } from "./language.ts";
 import { summarize } from "./llm/summarize.ts";
-import {
-  type PipelineDeps,
-  type PipelineReport,
-  PROCESSOR_VERSION,
-  type Tagging,
-} from "./run-context.ts";
+import { PROCESSOR_VERSION, type RunContext } from "./run-context.ts";
 import { keepBetterSummary, keepExistingTerms } from "./summary-policy.ts";
 
 /**
@@ -36,13 +31,9 @@ import { keepBetterSummary, keepExistingTerms } from "./summary-policy.ts";
  */
 export async function processSite(
   site: DiscoveredSite,
-  config: TiroConfig,
-  deps: PipelineDeps,
-  report: PipelineReport,
-  log: (message: string) => void,
-  tagging: Tagging,
+  run: RunContext,
 ): Promise<void> {
-  const now = deps.now ?? (() => new Date());
+  const { config, now, tagging, report, log } = run;
   const { frontmatter, body } = site.parsed;
   log(`processing ${site.ref}`);
 
@@ -53,7 +44,7 @@ export async function processSite(
       config.translation.cjk_threshold,
     );
   const summary = await summarize({
-    chat: deps.chat,
+    chat: run.chat,
     model: modelFor(config, "summary"),
     categories: config.categories,
     title: frontmatter.title,
@@ -78,9 +69,7 @@ export async function processSite(
     ? keepExistingTerms(
         keepBetterSummary(summary, frontmatter, log),
         frontmatter,
-        config.categories,
-        tagging,
-        log,
+        run,
       )
     : summary;
   if (chosen.failed) {

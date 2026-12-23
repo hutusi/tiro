@@ -179,7 +179,7 @@ export async function backfillTitles(
         breaker.failed();
       } else {
         // Stripped and re-added rather than assigned, so the key lands after
-        // `tags` — where `processOne` puts it. Assigning onto the parsed object
+        // `tags` — where `processArticle` puts it. Assigning onto the parsed object
         // would keep the schema's own position and make the next --force run a
         // pure-reordering diff.
         const { title_zh: _stale, ...previous } = frontmatter;
