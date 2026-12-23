@@ -5,7 +5,7 @@ import "@fontsource/jetbrains-mono/latin-400.css";
 import "../ui/tokens.css";
 import "./popup.css";
 import { siteRef, slugForUrl } from "@tiro/shared";
-import { getLocale, type Locale, messages } from "../i18n.ts";
+import { getLocale, messages } from "../i18n.ts";
 import {
   acceptDisclosure,
   isConfigComplete,
@@ -19,10 +19,9 @@ import { parseTiroPage, readTiroMarker, type TiroPage } from "../tiro-page.ts";
 import { createFigureCapture } from "./capture.ts";
 import { listenForClip } from "./clip.ts";
 import { createCollections } from "./collections.ts";
-import { afterClipView, collectionsView } from "./collections-view.ts";
 import { el } from "./elements.ts";
 import { createLeadRepair } from "./lead.ts";
-import { apply, applyCollections, localize, pictureUrls } from "./paint.ts";
+import { apply, localize } from "./paint.ts";
 import { createPageReader } from "./reader.ts";
 import { createRemoval } from "./removal.ts";
 import { createSession, type PopupContext } from "./session.ts";
@@ -36,48 +35,10 @@ el.options.addEventListener("click", () => {
 
 async function main(): Promise<void> {
   if (__DEV_FIXTURES__) {
-    // A development build paints a canned state on request and stops there
-    // — before any chrome.* call, so the page also works served from dist/
-    // by a plain HTTP server. See fixtures.ts. Never reached in production:
-    // the define is `false` and this branch, and the import, are removed.
-    const params = new URLSearchParams(location.search);
-    const name = params.get("state");
-    const collectionsName = params.get("collections");
-    if (collectionsName !== null) {
-      const locale: Locale = params.get("lang") === "zh" ? "zh" : "en";
-      const m = messages(locale);
-      localize(locale, m);
-      const { collectionFixtures } = await import("./fixtures.ts");
-      const fixture = collectionFixtures()[collectionsName];
-      el.label.textContent = m.labelTiroPage;
-      el.clip.hidden = true;
-      if (fixture !== undefined) applyCollections(collectionsView(fixture, m));
-      else el.label.textContent = `no fixture "${collectionsName}"`;
-      return;
-    }
-    if (name !== null) {
-      const locale: Locale = params.get("lang") === "zh" ? "zh" : "en";
-      const m = messages(locale);
-      localize(locale, m);
-      const { fixtures, standInPictures } = await import("./fixtures.ts");
-      for (const [id, url] of standInPictures()) pictureUrls.set(id, url);
-      const fixture = fixtures(m)[name];
-      if (fixture !== undefined) {
-        apply(popupView(fixture, m));
-        // The site form's title is filled when it opens, not by `apply`.
-        if (fixture.preview !== null)
-          el.siteTitle.value = fixture.preview.title;
-      } else el.label.textContent = `no fixture "${name}"`;
-      const afterClipName = params.get("after-clip");
-      if (afterClipName !== null) {
-        const { afterClipFixtures } = await import("./fixtures.ts");
-        const panel = afterClipFixtures()[afterClipName];
-        if (panel !== undefined) {
-          applyCollections(afterClipView(panel.afterClip, panel.state, m));
-        } else el.label.textContent = `no fixture "${afterClipName}"`;
-      }
-      return;
-    }
+    // Never reached in production: the define is `false`, and this branch and
+    // the import are removed.
+    const { paintRequestedFixture } = await import("./dev-fixtures.ts");
+    if (paintRequestedFixture()) return;
   }
 
   const [config, locale, picturesOn] = await Promise.all([
