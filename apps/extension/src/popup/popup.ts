@@ -14,7 +14,6 @@ import {
   THIN_PAGE_CHARS,
 } from "@tiro/shared";
 import {
-  type ClipCandidate,
   clipReady,
   clipRefused,
   type FetchPolicy,
@@ -32,14 +31,12 @@ import type { FlushReport } from "../collections-worker.ts";
 import { describeClipError, describeRemoveError } from "../errors.ts";
 import { type FetchableSource, fetchableSource } from "../fetch-source.ts";
 import {
-  type BodyOrigin,
   type CaptureEffects,
   type CaptureOutcome,
   captureFigures,
   cropAndEncode,
   encodeScreenshot,
   FRAME_OPTIONS,
-  type PictureReport,
   pictureReport,
   placedBody,
   snapshotId,
@@ -54,6 +51,7 @@ import {
 import { formatClipDate, getLocale, type Locale, messages } from "../i18n.ts";
 import {
   CLIP_PORT,
+  type ClipPayload,
   type ClipResultMessage,
   type CollectionMessage,
   isClipResult,
@@ -93,7 +91,6 @@ import {
   visibleQueue,
 } from "./collections-view.ts";
 import { el } from "./elements.ts";
-import type { LeadState } from "./lead-view.ts";
 import {
   apply,
   applyCollectionFooter,
@@ -103,12 +100,10 @@ import {
 } from "./paint.ts";
 import { createToggleChannel, type ToggleOp } from "./recorder.ts";
 import type { RemovalState } from "./removal-view.ts";
-import { type SiteState, siteUrl } from "./site-view.ts";
+import { createSession, freshAttempt, type PageBody } from "./session.ts";
+import { siteUrl } from "./site-view.ts";
 import {
   articleUrl,
-  type CaptureRun,
-  type Phase,
-  type PopupLinks,
   type PopupState,
   popupView,
   vaultFileUrl,
@@ -117,30 +112,6 @@ import {
 el.options.addEventListener("click", () => {
   void chrome.runtime.openOptionsPage();
 });
-
-/**
- * What one fetch attempt has said. Session state lives in `main`'s other
- * bindings; everything here describes a single attempt and dies with it.
- */
-interface Attempt {
-  /** The fetch has run its course: succeeded, declined, or failed. */
-  resolved: boolean;
-  /** It came back with something that is not the document — an arXiv abstract
-   * page. Says nothing about which body is on screen: the tab may still have
-   * beaten it. */
-  partial: boolean;
-  /** A note that belongs beside the preview rather than in the status line,
-   * which the next clip result would overwrite. Describes the outcome — a
-   * declined permission, a failed fetch — so it outlives any one body, but not
-   * the attempt that produced it. */
-  note: string | null;
-  /** The permission is not held and the offer has not been used. */
-  offered: boolean;
-}
-
-function freshAttempt(): Attempt {
-  return { resolved: false, partial: false, note: null, offered: false };
-}
 
 async function main(): Promise<void> {
   if (__DEV_FIXTURES__) {
@@ -202,6 +173,11 @@ async function main(): Promise<void> {
   localize(locale, m);
 
   const configured = isConfigComplete(config);
+  const session = createSession({
+    configured,
+    wantPictures: picturesOn,
+    settingsFirst: m.settingsFirst,
+  });
   const homepage = chrome.runtime.getManifest().homepage_url;
 
   /* ---------------------------------------------- collections (ADR 0029) */
@@ -239,24 +215,11 @@ async function main(): Promise<void> {
    * it, or the Tiro page's — and where that removal has got to. Null while
    * there is none to offer. */
   let removeSlug: string | null = null;
-  let removal: RemovalState | null = null;
   /** The article's title as the vault has it, for the commit message. */
   let removeTitle: string | null = null;
   /** The slug this popup just clipped. GitHub's read side can trail its write
    * by a moment, so "not there" right after a clip is not yet an answer. */
   let clippedSlug: string | null = null;
-
-  /* ---------------------------------------- add missing lead (ADR 0053) */
-
-  /** Where "Add missing lead" has got to on this page — offered once the
-   * page is known to have been clipped from here. */
-  let leadRepair: LeadState | null = null;
-
-  /* ------------------------------------------ save as site (ADR 0055) */
-
-  /** Where saving this page as a site has got to — offered once the page is
-   * known to be an ordinary one that can be pictured. */
-  let siteSave: SiteState | null = null;
   /** The picture taken for it, and the page it is a picture of — kept across
    * a failed save, so a retry commits the same one rather than taking another.
    * One value, so nothing of it can be replaced alone: the save takes its
@@ -267,21 +230,16 @@ async function main(): Promise<void> {
     /** The tab's address when the picture was taken: the page it shows. */
     url: string;
     /** The page as the popup read it. */
-    payload: ClipResultMessage["payload"];
-    /** The build that read it: `bodyCommit` as it was then. */
-    commit: string;
+    body: PageBody;
   } | null = null;
-  /** This machine saved the page as a site before — the local record, like
-   * `clippedAt` for an article. */
-  let siteSavedAt: string | null = null;
 
   /** Taking the picture, the form, or the commit: the popup is about the
    * site, and nothing else may act on the page meanwhile. */
   function siteHolds(): boolean {
     return (
-      siteSave !== null &&
-      siteSave.step !== "offered" &&
-      !(siteSave.step === "failed" && siteTaken === null)
+      session.site !== null &&
+      session.site.step !== "offered" &&
+      !(session.site.step === "failed" && siteTaken === null)
     );
   }
 
@@ -290,7 +248,7 @@ async function main(): Promise<void> {
   function offerRemoval(slug: string): void {
     removeSlug = slug;
     removeTitle = null;
-    removal = {
+    session.removal = {
       step: "offered",
       vault: `${config.owner}/${config.repo}`,
       title: null,
@@ -302,7 +260,8 @@ async function main(): Promise<void> {
   /** Move the removal on. A no-op once there is none — the popup never
    * invents one mid-flight. */
   function updateRemoval(patch: Partial<RemovalState>): void {
-    if (removal !== null) removal = { ...removal, ...patch };
+    if (session.removal !== null)
+      session.removal = { ...session.removal, ...patch };
   }
 
   /** Checking, confirming, removing, or done: nothing else may act on the
@@ -310,9 +269,9 @@ async function main(): Promise<void> {
    * what is being removed. */
   function removalHolds(): boolean {
     return (
-      removal !== null &&
-      removal.step !== "offered" &&
-      removal.step !== "failed"
+      session.removal !== null &&
+      session.removal.step !== "offered" &&
+      session.removal.step !== "failed"
     );
   }
 
@@ -344,9 +303,13 @@ async function main(): Promise<void> {
       saveUnreachable,
     };
     if (tiroPage !== null) {
-      applyCollections(collectionsView({ page: tiroPage, ...s, removal }, m));
+      applyCollections(
+        collectionsView({ page: tiroPage, ...s, removal: session.removal }, m),
+      );
     } else if (afterClip !== null) {
-      applyCollections(afterClipView(afterClip, { ...s, removal }, m));
+      applyCollections(
+        afterClipView(afterClip, { ...s, removal: session.removal }, m),
+      );
     } else {
       applyCollectionFooter(collectionsFooter(s, m));
     }
@@ -500,87 +463,8 @@ async function main(): Promise<void> {
     paintCollections();
   }
 
-  let result: ClipResultMessage["payload"] | null = null;
-  let clippedAt: string | null = null;
-  /** Where the body on screen was read from, when that is not the article's own
-   * URL — an arXiv paper read from its HTML full text. Becomes
-   * `tiro.source_url`. Set by `offer`, so it always describes the body kept. */
-  let sourceUrl: string | undefined;
-  /** The build that produced the body on screen — clipper.js's for a page
-   * body, this popup's for one it fetched. Becomes `tiro.clipper_commit`, and
-   * is set by `offer` for the same reason `sourceUrl` is. */
-  let bodyCommit = "";
-  /** The document the tab body on screen was read from, which a capture's clip
-   * has to match (ADR 0039). Set by `offer`, with the body; undefined for a
-   * body the popup fetched. */
-  let bodyDocument: string | undefined;
-  /** Non-null when this tab's document could be read from its publisher
-   * instead of from the page — an arXiv paper, a GitHub markdown file. */
-  let source: FetchableSource | null = null;
-  /** Where the body on screen came from, so a second one is judged against it
-   * rather than simply overwriting it. */
-  let best: ClipCandidate | null = null;
-  /**
-   * Everything the current fetch attempt has said, replaced wholesale when a
-   * new one begins.
-   *
-   * One value rather than four flags because "a new attempt begins" has to be
-   * one assignment. As peers among the session-scoped state below they were
-   * four, a retry reset one of them, and the other three went on describing an
-   * attempt that had been superseded — the refusal painted over the retry's own
-   * "Fetching…", and a successful retry still showed the denial that preceded
-   * it. Nothing here outlives the attempt it belongs to.
-   */
-  let attempt: Attempt = freshAttempt();
-  /** The injected clipper has reported, or cannot. Set on failure too — a tab
-   * that will not read must not gate the button forever. */
-  let tabResolved = false;
-  /**
-   * A commit has started, and has not failed.
-   *
-   * Both sources can still deliver while the upload runs, and a body arriving
-   * then must change nothing: re-rendering would hand back a second Clip on top
-   * of the one in flight — two PUTs to the same path — or relabel a finished
-   * clip as ready. It stays set after success, so the screen keeps saying what
-   * happened, and is cleared only on failure, the one case where pressing Clip
-   * again is the right move.
-   *
-   * The late body is dropped rather than applied: the preview has to keep
-   * describing what was committed. Reopening the popup clips it, which is the
-   * "already clipped — clipping again updates it" path.
-   */
-  let committing = false;
-  /** What the popup is doing, for the header label and the card underneath.
-   * Without a configured vault nothing can be clipped, so the popup opens
-   * blocked on the Settings instruction rather than "Reading…". */
-  let phase: Phase = configured ? "reading" : "blocked";
-  /** The sentence for a blocked or failed phase. */
-  let problem: { text: string; error: boolean } | null = configured
-    ? null
-    : { text: m.settingsFirst, error: true };
-  /** The publisher's copy is being fetched. Owned by `fetchDocument` alone —
-   * nothing else may clear a flag describing work still in flight. */
-  let fetching = false;
-  /** Set once the upload has returned. */
-  let saved: { updated: boolean; links: PopupLinks } | null = null;
-  /** Local record: where a previous clip of this page landed. */
-  let previousLinks: PopupLinks | null = null;
-
   /* ------------------------- pictures of drawn figures (ADR 0039, 0045) */
 
-  /** The box: whether Clip takes the pictures. Remembered across clips. */
-  let wantPictures = picturesOn;
-  /** Set while a Clip is taking pictures, before it commits. */
-  let capture: CaptureRun | null = null;
-  /**
-   * What this popup's pictures came to, once it has taken them.
-   *
-   * Also what pins the body: from here the body on screen is the one with the
-   * pictures in, and no later arrival may replace it (`offer`) — so a commit
-   * that fails is retried with the same pictures, not with links or a second
-   * round of scrolling.
-   */
-  let captured: PictureReport | null = null;
   /** The pictures taken, by id — the name the payload gives them. */
   const snapshotBytes = new Map<string, Uint8Array>();
   /** The reader pressed Stop. */
@@ -590,39 +474,45 @@ async function main(): Promise<void> {
     requestId: string;
     resolve: (message: ClipResultMessage | null) => void;
   } | null = null;
-  /** Snapshot uploads, while a commit carrying them runs. */
-  let uploading: { done: number; total: number } | null = null;
 
   /** The body's drawn figures, for Clip to take pictures of, and whether it
    * is to. Only for a tab body from an ordinary page: a publisher's copy is
    * not what the tab shows, and a PDF has no figures to frame. None once this
    * popup has taken them. */
   function figuresOffer(): { count: number; wanted: boolean } | null {
-    if (captured !== null) return null;
-    if (result === null || result.pdfViewer || source !== null) return null;
-    if (best?.fromFetch === true) return null;
+    const { body } = session;
+    if (session.captured !== null) return null;
+    if (body === null || body.payload.pdfViewer) return null;
+    if (session.source !== null || body.fromFetch) return null;
     // Without the document's id, no capture's clip could be shown to come
     // from this page, so none would ever be taken.
-    if (bodyDocument === undefined) return null;
-    const count = result.scriptFigures?.length ?? 0;
-    return count === 0 ? null : { count, wanted: wantPictures };
+    if (body.documentId === undefined) return null;
+    const count = body.payload.scriptFigures?.length ?? 0;
+    return count === 0 ? null : { count, wanted: session.wantPictures };
   }
 
   function fetchPolicy(): FetchPolicy {
-    return source === null
+    return session.source === null
       ? NO_FETCH
-      : { available: true, degradesToTab: source.degradesToTab };
+      : { available: true, degradesToTab: session.source.degradesToTab };
   }
 
   /** Everything known, as the view model wants it. */
   function render(): void {
     const policy = fetchPolicy();
+    const { body } = session;
+    const payload = body?.payload ?? null;
     // Never a button over an empty body, whichever source produced it.
     // `clipReady` judges where a body came from, not what is in it.
     const gated =
-      result !== null &&
-      (hasNothingToClip(result) ||
-        !clipReady(best, policy, attempt.resolved, tabResolved));
+      payload !== null &&
+      (hasNothingToClip(payload) ||
+        !clipReady(
+          body,
+          policy,
+          session.attempt.resolved,
+          session.tabResolved,
+        ));
     // Derived here rather than latched by whoever noticed, because the block
     // would not survive being latched: `settleFetch` ends in `showPayload`,
     // which sets `phase = "ready"` and clears `problem`, and so does every
@@ -640,105 +530,113 @@ async function main(): Promise<void> {
     // rather than in `showPayload` of each arrival, so a fetched source body
     // that turns out empty is refused like an empty tab is.
     const empty =
-      !committing &&
+      !session.committing &&
       !(
-        source !== null &&
-        !source.degradesToTab &&
-        clipRefused(best, policy, attempt.resolved)
+        session.source !== null &&
+        !session.source.degradesToTab &&
+        clipRefused(body, policy, session.attempt.resolved)
       ) &&
-      refusesAsEmpty(result, policy, attempt.resolved);
-    const refusal = committing
+      refusesAsEmpty(payload, policy, session.attempt.resolved);
+    const refusal = session.committing
       ? null
-      : source !== null &&
-          !source.degradesToTab &&
-          clipRefused(best, policy, attempt.resolved)
-        ? source.instead
+      : session.source !== null &&
+          !session.source.degradesToTab &&
+          clipRefused(body, policy, session.attempt.resolved)
+        ? session.source.instead
         : empty
-          ? siteSave !== null
+          ? session.site !== null
             ? m.nothingToClipSite
             : m.nothingToClip
           : null;
     // Little or nothing to read: an app, a map, a tool (ADR 0055). Measured
     // on the body that won, as a reader would read it, never on a PDF.
     const thin =
-      result !== null &&
-      !result.pdfViewer &&
-      (hasNothingToClip(result) ||
-        readableChars(result.markdown) < THIN_PAGE_CHARS);
+      payload !== null &&
+      !payload.pdfViewer &&
+      (hasNothingToClip(payload) ||
+        readableChars(payload.markdown) < THIN_PAGE_CHARS);
     // The page is still read when unconfigured — the preview is harmless and
     // shows what Settings would unlock — but the phase stays blocked on the
     // Settings instruction however far the extraction gets.
     const setupBlocked =
-      !configured && (phase === "reading" || phase === "ready");
+      !configured && (session.phase === "reading" || session.phase === "ready");
     const state: PopupState = {
-      phase: setupBlocked || refusal !== null ? "blocked" : phase,
+      phase: setupBlocked || refusal !== null ? "blocked" : session.phase,
       configured,
       // True only where the tab's PDF is the document: an arXiv PDF has an
       // HTML twin one click away, and offering to stub it would commit the
       // lesser body under the paper's own slug — the overwrite ADR 0023's
       // arbitration exists to prevent.
-      pdfStub: result?.pdfViewer === true && source === null,
+      pdfStub: payload?.pdfViewer === true && session.source === null,
       // No card for an empty body either: it would preview zero words under a
       // warning that the raw page is about to be clipped.
       preview:
-        result === null || result.pdfViewer || hasNothingToClip(result)
+        payload === null || payload.pdfViewer || hasNothingToClip(payload)
           ? null
           : {
-              title: result.title,
-              host: new URL(result.url).hostname,
-              words: countWords(result.markdown),
-              minutes: readingMinutes(result.markdown),
-              excerpt: result.excerpt,
-              readabilityFailed: result.readabilityFailed,
-              fromFetch: best?.fromFetch === true,
+              title: payload.title,
+              host: new URL(payload.url).hostname,
+              words: countWords(payload.markdown),
+              minutes: readingMinutes(payload.markdown),
+              excerpt: payload.excerpt,
+              readabilityFailed: payload.readabilityFailed,
+              fromFetch: body?.fromFetch === true,
             },
       // Settings keep priority: a refusal the reader cannot act on until the
       // vault is configured is the wrong thing to put in front of them.
       problem: setupBlocked
         ? { text: m.settingsFirst, error: true }
         : refusal === null
-          ? problem
+          ? session.problem
           : // An empty page that can be kept as a site is not an error: it is
             // the page a site is for, and the sentence says so.
-            { text: refusal, error: !(empty && siteSave !== null) },
-      clippedOn: clippedAt === null ? null : formatClipDate(locale, clippedAt),
-      updated: saved?.updated ?? false,
-      source: source?.kind ?? null,
+            { text: refusal, error: !(empty && session.site !== null) },
+      clippedOn:
+        session.clippedAt === null
+          ? null
+          : formatClipDate(locale, session.clippedAt),
+      updated: session.saved?.updated ?? false,
+      source: session.source?.kind ?? null,
       gated,
-      fetchOffered: attempt.offered,
-      fetching,
+      fetchOffered: session.attempt.offered,
+      fetching: session.fetching,
       // "This is only the abstract" describes a body, not the session, so it
       // shows only while that body is the one that won. Without the second
       // condition it survived a tab full text beating the fetch, and told the
       // reader an abstract was about to be clipped while the full paper was on
       // screen.
       note:
-        attempt.note ??
-        (attempt.partial && best?.fromFetch === true && source !== null
-          ? m.fetchSources[source.kind].partial
+        session.attempt.note ??
+        (session.attempt.partial &&
+        body?.fromFetch === true &&
+        session.source !== null
+          ? m.fetchSources[session.source.kind].partial
           : null),
-      links: saved?.links ?? previousLinks,
-      removal,
-      lead: leadRepair,
+      links: session.saved?.links ?? session.previousLinks,
+      removal: session.removal,
+      lead: session.lead,
       leadAvailable:
-        result !== null && !result.pdfViewer && (result.lead ?? "") !== "",
+        payload !== null && !payload.pdfViewer && (payload.lead ?? "") !== "",
       figures: figuresOffer(),
-      capture,
-      captured,
-      uploading,
+      capture: session.capture,
+      captured: session.captured,
+      uploading: session.uploading,
       // Not over a commit, nor for a tab whose PDF is all there is to picture.
-      site: committing || result?.pdfViewer === true ? null : siteSave,
+      site:
+        session.committing || payload?.pdfViewer === true ? null : session.site,
       thin,
       siteSavedOn:
-        siteSavedAt === null ? null : formatClipDate(locale, siteSavedAt),
+        session.siteSavedAt === null
+          ? null
+          : formatClipDate(locale, session.siteSavedAt),
     };
     apply(popupView(state, m));
   }
 
   /** A dead end: nothing more will happen on this page. */
   function block(text: string, error = true): void {
-    phase = "blocked";
-    problem = { text, error };
+    session.phase = "blocked";
+    session.problem = { text, error };
     render();
   }
 
@@ -751,30 +649,25 @@ async function main(): Promise<void> {
    * rather than the order they happen to arrive in.
    */
   function offer(
-    payload: ClipResultMessage["payload"],
-    fromFetch: boolean,
-    source: string | undefined,
-    commit: string,
-    documentId?: string,
+    payload: ClipPayload,
+    from: Pick<PageBody, "fromFetch" | "sourceUrl" | "commit" | "documentId">,
   ): void {
     // A Clip under way, or pictures taken: the body on screen is the one
     // being committed, or the one carrying them.
-    if (committing || captured !== null) return;
-    const candidate = { isSource: isSourceBody(payload), fromFetch };
-    if (!prefersCandidate(best, candidate)) {
+    if (session.committing || session.captured !== null) return;
+    const body: PageBody = {
+      payload,
+      isSource: isSourceBody(payload),
+      ...from,
+    };
+    if (!prefersCandidate(session.body, body)) {
       // Still re-render: the losing arrival may have resolved the last source
       // the gate was waiting on. Only the gate — the phase is not this
       // arrival's to settle.
       render();
       return;
     }
-    best = candidate;
-    // Travels with the body, not beside it — a source URL left over from a
-    // candidate that lost would describe a body nobody is going to commit.
-    sourceUrl = source;
-    bodyCommit = commit;
-    bodyDocument = documentId;
-    showPayload(payload);
+    show(body);
   }
 
   /**
@@ -783,9 +676,8 @@ async function main(): Promise<void> {
    * settles the phase, and doing that from a re-render wiped a failed commit's
    * error and offered Clip again over an article that had not been saved.
    */
-  function showPayload(payload: ClipResultMessage["payload"]): void {
-    if (committing || captured !== null) return;
-    result = payload;
+  function show(body: PageBody): void {
+    session.body = body;
     // A PDF still has nothing to *preview* — its text is behind a plugin the
     // DOM cannot see — but it now has something to commit: a stub the
     // processor converts from the document's text layer (ADR 0026).
@@ -797,15 +689,15 @@ async function main(): Promise<void> {
     // prevent, and the reason this is not simply "PDFs are clippable now".
     // Where none does, the stub is the best there is, and refusing it was only
     // ever a statement about the extension's reach.
-    if (payload.pdfViewer) {
-      if (source !== null) {
-        block(m.fetchSources[source.kind].offer, false);
+    if (body.payload.pdfViewer) {
+      if (session.source !== null) {
+        block(m.fetchSources[session.source.kind].offer, false);
         return;
       }
       // `ready` with no preview: the sentence comes from `pdfStub`, which says
       // plainly that the body arrives later and without figures.
-      phase = "ready";
-      problem = null;
+      session.phase = "ready";
+      session.problem = null;
       render();
       return;
     }
@@ -813,8 +705,8 @@ async function main(): Promise<void> {
     // Committing the abstract page while its full text is one click away would
     // replace that full text — so the button waits for both sources (the view
     // computes the gate from the same facts).
-    phase = "ready";
-    problem = null;
+    session.phase = "ready";
+    session.problem = null;
     render();
   }
 
@@ -867,14 +759,13 @@ async function main(): Promise<void> {
       }
       return;
     }
-    tabResolved = true;
-    offer(
-      message.payload,
-      false,
-      sourceUrlOf(message.payload.url),
-      message.clipperCommit ?? "",
-      message.documentId,
-    );
+    session.tabResolved = true;
+    offer(message.payload, {
+      fromFetch: false,
+      sourceUrl: sourceUrlOf(message.payload.url),
+      commit: message.clipperCommit ?? "",
+      documentId: message.documentId,
+    });
   });
 
   let extracted = false;
@@ -883,8 +774,8 @@ async function main(): Promise<void> {
     // have run it, and a second injection would deliver a second clip result.
     if (extracted) return;
     extracted = true;
-    if (configured && result === null) {
-      phase = "reading";
+    if (configured && session.body === null) {
+      session.phase = "reading";
       render();
     }
     // A request a closed popup left in the page would make this clip answer
@@ -908,8 +799,8 @@ async function main(): Promise<void> {
       // The tab has answered, even though the answer is "you cannot read me".
       // Without this the gate would wait on a source that will never report —
       // most likely on a PDF tab, where injection is least dependable.
-      tabResolved = true;
-      if (result !== null) {
+      session.tabResolved = true;
+      if (session.body !== null) {
         render();
         return;
       }
@@ -925,9 +816,9 @@ async function main(): Promise<void> {
       // so on a page that answered in 200 ms it still re-rendered ten seconds
       // later — re-enabling Clip on top of an upload already in flight, and
       // turning a finished "Clipped." back into "Ready to clip.".
-      if (tabResolved) return;
-      tabResolved = true;
-      if (result === null) {
+      if (session.tabResolved) return;
+      session.tabResolved = true;
+      if (session.body === null) {
         block(m.noClipResult);
         return;
       }
@@ -951,9 +842,9 @@ async function main(): Promise<void> {
     // pressed, and the prompt window shows "Fetching…" rather than whatever the
     // failed attempt left on screen. Synchronous to here on purpose: an await
     // before `permissions.request` spends the user gesture it needs.
-    attempt = freshAttempt();
-    fetching = true;
-    phase = "reading";
+    session.attempt = freshAttempt();
+    session.fetching = true;
+    session.phase = "reading";
     render();
 
     const text = m.fetchSources[known.kind];
@@ -985,11 +876,16 @@ async function main(): Promise<void> {
     // Only the fetch is guarded. Wrapping what follows reported a throw out of
     // rendering as "could not fetch the file" — over a preview of the file that
     // had arrived perfectly well — and ran a second settle for one attempt.
-    fetching = false;
-    attempt.resolved = true;
-    attempt.partial = !isSourceBody(clip.payload);
+    session.fetching = false;
+    session.attempt.resolved = true;
+    session.attempt.partial = !isSourceBody(clip.payload);
     // Fetched and converted here, so this popup's build is the one to name.
-    offer(clip.payload, true, clip.sourceUrl, __CLIPPER_COMMIT__);
+    offer(clip.payload, {
+      fromFetch: true,
+      sourceUrl: clip.sourceUrl,
+      commit: __CLIPPER_COMMIT__,
+      documentId: undefined,
+    });
     // What came back is not the document — an arXiv abstract page, where the
     // paper had no HTML rendering. The tab may hold one this fetch could not
     // produce (ar5iv converts papers arxiv.org only stubs) and, on any host,
@@ -998,7 +894,7 @@ async function main(): Promise<void> {
     // always is the point: an earlier version skipped arxiv.org tabs on the
     // grounds that the fetch had just targeted the identical URL, which is true
     // of the content and false of whether it arrived.
-    if (attempt.partial) await extract();
+    if (session.attempt.partial) await extract();
   }
 
   /**
@@ -1016,19 +912,19 @@ async function main(): Promise<void> {
     known: FetchableSource,
     note: string,
   ): Promise<void> {
-    attempt.resolved = true;
-    attempt.note = note;
-    fetching = false;
-    if (!known.degradesToTab) attempt.offered = true;
+    session.attempt.resolved = true;
+    session.attempt.note = note;
+    session.fetching = false;
+    if (!known.degradesToTab) session.attempt.offered = true;
     // A PDF tab has no preview, and a note reaches the DOM only inside the
     // preview card — so on that one shape the outcome goes in the message line
     // or is never seen at all. Before this it was replaced by the offer to
     // fetch, which is the thing that had just failed.
-    if (result?.pdfViewer === true) {
+    if (session.body?.payload.pdfViewer === true) {
       block(note);
       return;
     }
-    if (result === null) {
+    if (session.body === null) {
       // No body yet: `extract` owns the phase from here, and when its latch is
       // already spent the phase it left — blocked on "cannot read", or the
       // refusal `render` derives — is the right one to keep.
@@ -1039,7 +935,7 @@ async function main(): Promise<void> {
       // nothing else will take it back: the tab has already reported, so no
       // later body is coming to settle it. Leaving it is what disabled Clip
       // for good after a declined arXiv fetch.
-      phase = "ready";
+      session.phase = "ready";
     }
     // Always, and never through `showPayload`: `extract` paints nothing once
     // its latch is spent, so a second failed fetch on a tab that cannot be
@@ -1059,8 +955,8 @@ async function main(): Promise<void> {
    * fired both.
    */
   el.sourceFetch.addEventListener("click", () => {
-    if (!attempt.offered || source === null) return;
-    void fetchDocument(source, true);
+    if (!session.attempt.offered || session.source === null) return;
+    void fetchDocument(session.source, true);
   });
 
   // Best-effort state from the local clip record. Slug derivation and the
@@ -1113,28 +1009,28 @@ async function main(): Promise<void> {
     pageKind = "ordinary";
     try {
       const slug = await slugForUrl(tabUrl);
-      clippedAt = await lastClippedAt(config, slug);
-      if (clippedAt !== null) {
+      session.clippedAt = await lastClippedAt(config, slug);
+      if (session.clippedAt !== null) {
         offerRemoval(slug);
-        leadRepair = {
+        session.lead = {
           step: "offered",
           vault: `${config.owner}/${config.repo}`,
           problem: null,
         };
       }
-      if (clippedAt !== null && homepage !== undefined) {
-        previousLinks = {
+      if (session.clippedAt !== null && homepage !== undefined) {
+        session.previousLinks = {
           site: articleUrl(homepage, slug),
           vault: vaultFileUrl(config, `articles/${slug}/index.md`),
         };
       }
       // A site of this page, by the same local record, under its own name.
-      siteSavedAt = await lastClippedAt(config, siteRef(slug));
+      session.siteSavedAt = await lastClippedAt(config, siteRef(slug));
     } catch {
-      clippedAt = null;
+      session.clippedAt = null;
     }
     if (configured) {
-      siteSave = {
+      session.site = {
         step: "offered",
         vault: `${config.owner}/${config.repo}`,
         existing: false,
@@ -1145,12 +1041,12 @@ async function main(): Promise<void> {
         updated: false,
       };
     }
-    source = fetchableSource(tabUrl, m);
-    if (source === null) {
+    session.source = fetchableSource(tabUrl, m);
+    if (session.source === null) {
       await extract();
       return;
     }
-    const known = source;
+    const known = session.source;
     // Already granted: reading the publisher is then no different from reading
     // the tab, so it happens up front and the preview shows what will be
     // stored.
@@ -1160,7 +1056,7 @@ async function main(): Promise<void> {
     }
     // Not granted: nothing is fetched. The tab is previewed as usual and the
     // offer sits beside it, so the permission is asked for by an explicit act.
-    attempt.offered = true;
+    session.attempt.offered = true;
     await extract();
   }
 
@@ -1169,32 +1065,28 @@ async function main(): Promise<void> {
     // the button shut over an empty body, and this is what holds if it ever
     // does not. The body a capture reads again in its place is checked where
     // it is taken (`placedBody`).
+    const { body } = session;
     if (
-      result === null ||
-      committing ||
+      body === null ||
+      session.committing ||
       removalHolds() ||
       siteHolds() ||
-      hasNothingToClip(result)
+      hasNothingToClip(body.payload)
     ) {
       return;
     }
-    // Taken at the click, for one reason: `sourceUrl`, `bodyCommit` and
-    // `bodyDocument` describe the body this Clip is for, and reading them later
-    // would let a body that arrived mid-way retag the one already on its way.
-    const onScreen = result;
-    const from = sourceUrl;
-    const commit = bodyCommit;
-    const origin: BodyOrigin = { url: onScreen.url, documentId: bodyDocument };
+    // `body` is taken at the click and passed on from here: read again later,
+    // a body that arrived mid-way would retag the one already on its way.
     const offer = figuresOffer();
     const figures =
-      offer?.wanted === true ? (onScreen.scriptFigures ?? []) : [];
+      offer?.wanted === true ? (body.payload.scriptFigures ?? []) : [];
     // From here a late body changes nothing (`offer`): the screen describes
     // what this Clip commits, through the pictures it takes first.
-    committing = true;
-    phase = "clipping";
+    session.committing = true;
+    session.phase = "clipping";
     if (figures.length > 0) {
       stopCapture = false;
-      capture = {
+      session.capture = {
         step: "capturing",
         at: 1,
         total: figures.length,
@@ -1203,7 +1095,7 @@ async function main(): Promise<void> {
     }
     render();
     // Clip is gone from under the reader's focus; Stop is what they can press.
-    if (capture !== null) el.captureStop.focus();
+    if (session.capture !== null) el.captureStop.focus();
     // Closing the popup from here on costs the clip; the worker hears it go
     // and says so on the toolbar (ADR 0045).
     const watch = reportClip(
@@ -1214,13 +1106,11 @@ async function main(): Promise<void> {
     void (async () => {
       let inVault = false;
       try {
-        const payload =
-          figures.length === 0
-            ? onScreen
-            : await captureForClip(figures, origin, onScreen);
-        capture = null;
+        const pictured =
+          figures.length === 0 ? body : await captureForClip(figures, body);
+        session.capture = null;
         watch.stage("committing");
-        await commitBody(payload, from, commit, () => {
+        await commitBody(pictured, () => {
           inVault = true;
           watch.saved();
         });
@@ -1235,9 +1125,7 @@ async function main(): Promise<void> {
    * screen says so, and before the history record the popup then waits on,
    * so a reader who closes it on "Saved" is never told the clip was lost. */
   async function commitBody(
-    payload: ClipResultMessage["payload"],
-    from: string | undefined,
-    commit: string,
+    { payload, sourceUrl, commit }: PageBody,
     committed: () => void,
   ): Promise<void> {
     render();
@@ -1252,7 +1140,7 @@ async function main(): Promise<void> {
       const stub = payload.pdfViewer;
       const clip = {
         url: payload.url,
-        sourceUrl: from,
+        sourceUrl,
         title: payload.title,
         markdown: stub ? "" : payload.markdown,
         excerpt: stub ? undefined : payload.excerpt,
@@ -1276,20 +1164,20 @@ async function main(): Promise<void> {
       const { file, updated } = await commitClip(config, clip, {
         snapshots,
         onUpload: (done, total) => {
-          uploading = { done, total };
+          session.uploading = { done, total };
           render();
         },
       });
       committed();
-      uploading = null;
-      saved = {
+      session.uploading = null;
+      session.saved = {
         updated,
         links: {
           site: articleUrl(homepage ?? "https://tiro.ainaive.com/", file.slug),
           vault: vaultFileUrl(config, file.path),
         },
       };
-      phase = "saved";
+      session.phase = "saved";
       clippedSlug = file.slug;
       offerRemoval(file.slug);
       render();
@@ -1305,10 +1193,10 @@ async function main(): Promise<void> {
       void offerClipCollections(file.slug);
     } catch (error) {
       console.error("clip failed:", error);
-      uploading = null;
-      committing = false;
-      phase = "failed";
-      problem = { text: describeClipError(error, m), error: true };
+      session.uploading = null;
+      session.committing = false;
+      session.phase = "failed";
+      session.problem = { text: describeClipError(error, m), error: true };
       render();
     }
   }
@@ -1381,9 +1269,9 @@ async function main(): Promise<void> {
    * than the body on screen, or empty — and the original body then stands,
    * with its links. */
   async function reclipWithSnapshots(
-    onScreen: BodyOrigin,
+    body: PageBody,
     figures: [number, string][],
-  ): Promise<ClipResultMessage["payload"] | null> {
+  ): Promise<ClipPayload | null> {
     // Asked before injecting anything: a tab that has moved would only give
     // back a clip of wherever it is now.
     try {
@@ -1413,7 +1301,11 @@ async function main(): Promise<void> {
     }
     const message = await arrived;
     pendingCapture = null;
-    return message === null ? null : placedBody(onScreen, message);
+    if (message === null) return null;
+    return placedBody(
+      { url: body.payload.url, documentId: body.documentId },
+      message,
+    );
   }
 
   /**
@@ -1428,40 +1320,41 @@ async function main(): Promise<void> {
    */
   async function captureForClip(
     figures: number[],
-    origin: BodyOrigin,
-    onScreen: ClipResultMessage["payload"],
-  ): Promise<ClipResultMessage["payload"]> {
+    body: PageBody,
+  ): Promise<PageBody> {
     let outcome: CaptureOutcome = {
       snapshots: new Map(),
       refused: new Map(figures.map((index) => [index, "error"])),
       stopped: false,
     };
-    let placed: ClipResultMessage["payload"] | null = null;
+    let placed: ClipPayload | null = null;
     try {
       outcome = await captureFigures(figures, captureEffects(), {
         onProgress: (at) => {
-          if (capture !== null) capture = { ...capture, at };
+          if (session.capture !== null)
+            session.capture = { ...session.capture, at };
           render();
         },
         stopped: () => stopCapture,
       });
       if (outcome.snapshots.size > 0) {
-        if (capture !== null) capture = { ...capture, step: "placing" };
+        if (session.capture !== null)
+          session.capture = { ...session.capture, step: "placing" };
         render();
         for (const { id, bytes } of outcome.snapshots.values()) {
           snapshotBytes.set(id, bytes);
         }
         placed = await reclipWithSnapshots(
-          origin,
+          body,
           [...outcome.snapshots].map(([index, { id }]) => [index, id]),
         );
       }
     } catch (error) {
       console.error("capturing the figures failed:", error);
     }
-    captured = pictureReport(figures, outcome, placed);
+    session.captured = pictureReport(figures, outcome, placed);
     // What the saved state shows them by: the very bytes the clip commits.
-    for (const { id } of captured.pictures) {
+    for (const { id } of session.captured.pictures) {
       const bytes = snapshotBytes.get(id);
       if (bytes === undefined || pictureUrls.has(id)) continue;
       pictureUrls.set(
@@ -1471,26 +1364,27 @@ async function main(): Promise<void> {
         ),
       );
     }
-    if (placed === null) return onScreen;
+    if (placed === null) return body;
     // In place of the body on screen, not offered against it: the same tab
     // and the same clipper, with the pictures in.
-    result = placed;
-    return placed;
+    session.body = { ...body, payload: placed };
+    return session.body;
   }
 
   el.captureStop.addEventListener("click", () => {
-    if (capture?.step !== "capturing" || capture.stopping) return;
+    if (session.capture?.step !== "capturing" || session.capture.stopping)
+      return;
     stopCapture = true;
-    capture = { ...capture, stopping: true };
+    session.capture = { ...session.capture, stopping: true };
     render();
   });
 
   el.pictures.addEventListener("change", () => {
-    wantPictures = el.pictures.checked;
+    session.wantPictures = el.pictures.checked;
     render();
     // Remembered for the next clip, here and on the reader's other machines.
     // A write that fails still leaves this clip as the box says.
-    saveCapturePictures(wantPictures).catch((error: unknown) => {
+    saveCapturePictures(session.wantPictures).catch((error: unknown) => {
       console.error("could not remember the pictures box:", error);
     });
   });
@@ -1549,10 +1443,10 @@ async function main(): Promise<void> {
     // A site's record is its own (ADR 0055): removing it says nothing about
     // the article of the same page.
     if (parseMemberRef(slug).kind === "site") {
-      siteSavedAt = null;
+      session.siteSavedAt = null;
     } else {
-      clippedAt = null;
-      previousLinks = null;
+      session.clippedAt = null;
+      session.previousLinks = null;
     }
     try {
       await forgetClip(config, slug);
@@ -1564,7 +1458,7 @@ async function main(): Promise<void> {
 
   el.removeOffer.addEventListener("click", () => {
     const slug = removeSlug;
-    if (slug === null || removal === null || removalHolds()) return;
+    if (slug === null || session.removal === null || removalHolds()) return;
     void (async () => {
       updateRemoval({ step: "checking", problem: null });
       repaint();
@@ -1594,27 +1488,27 @@ async function main(): Promise<void> {
       }
       repaint();
       // The safe answer is the one under the keyboard.
-      if (removal?.step === "confirming") el.removeCancel.focus();
+      if (session.removal?.step === "confirming") el.removeCancel.focus();
     })();
   });
 
   el.leadOffer.addEventListener("click", () => {
-    const payload = result;
+    const payload = session.body?.payload ?? null;
     const lead = payload?.lead ?? "";
     if (
       payload === null ||
       lead === "" ||
-      leadRepair === null ||
-      leadRepair.step === "adding" ||
-      committing ||
+      session.lead === null ||
+      session.lead.step === "adding" ||
+      session.committing ||
       removalHolds() ||
       siteHolds()
     ) {
       return;
     }
-    const repair = leadRepair;
+    const repair = session.lead;
     void (async () => {
-      leadRepair = { ...repair, step: "adding", problem: null };
+      session.lead = { ...repair, step: "adding", problem: null };
       render();
       try {
         // Filed where a clip of this body would be: the payload's URL, the
@@ -1626,14 +1520,14 @@ async function main(): Promise<void> {
           { markdown: lead, hasMath: payload.hasMath },
           payload.markdown,
         );
-        leadRepair = {
+        session.lead = {
           ...repair,
           step: outcome.kind,
           problem: null,
         };
       } catch (error) {
         console.error("adding the lead failed:", error);
-        leadRepair = {
+        session.lead = {
           ...repair,
           step: "failed",
           problem: describeClipError(error, m),
@@ -1707,30 +1601,28 @@ async function main(): Promise<void> {
   });
 
   el.siteOffer.addEventListener("click", () => {
-    // Taken together at the click, as Clip takes them: the body and the build
-    // that read it travel as one.
-    const payload = result;
-    const commit = bodyCommit;
+    // Taken at the click, as Clip takes it.
+    const { body } = session;
     if (
-      siteSave === null ||
+      session.site === null ||
       siteHolds() ||
-      payload === null ||
-      committing ||
+      body === null ||
+      session.committing ||
       removalHolds()
     ) {
       return;
     }
-    const base = siteSave;
+    const base = session.site;
     void (async () => {
-      siteSave = { ...base, step: "capturing", problem: null };
+      session.site = { ...base, step: "capturing", problem: null };
       render();
-      const taken = await takeScreenshot(payload.url);
+      const taken = await takeScreenshot(body.payload.url);
       if (!taken.ok) {
-        siteSave = { ...base, step: "failed", problem: taken.problem };
+        session.site = { ...base, step: "failed", problem: taken.problem };
         render();
         return;
       }
-      siteTaken = { shot: taken.shot, url: taken.url, payload, commit };
+      siteTaken = { shot: taken.shot, url: taken.url, body };
       if (siteShotObjectUrl !== null) URL.revokeObjectURL(siteShotObjectUrl);
       siteShotObjectUrl = URL.createObjectURL(
         new Blob([taken.shot.bytes as Uint8Array<ArrayBuffer>], {
@@ -1747,7 +1639,7 @@ async function main(): Promise<void> {
       } catch (error) {
         console.error("site lookup failed:", error);
         siteTaken = null;
-        siteSave = {
+        session.site = {
           ...base,
           step: "failed",
           problem: describeClipError(error, m),
@@ -1755,10 +1647,10 @@ async function main(): Promise<void> {
         render();
         return;
       }
-      el.siteTitle.value = payload.title;
+      el.siteTitle.value = body.payload.title;
       el.siteNote.value = found?.note ?? "";
-      const description = payload.description?.trim() ?? "";
-      siteSave = {
+      const description = body.payload.description?.trim() ?? "";
+      session.site = {
         ...base,
         step: "form",
         existing: found !== null,
@@ -1772,10 +1664,10 @@ async function main(): Promise<void> {
   });
 
   el.siteCancel.addEventListener("click", () => {
-    if (siteSave === null || siteSave.step === "saving") return;
+    if (session.site === null || session.site.step === "saving") return;
     siteTaken = null;
-    siteSave = {
-      ...siteSave,
+    session.site = {
+      ...session.site,
       step: "offered",
       existing: false,
       shot: null,
@@ -1789,17 +1681,18 @@ async function main(): Promise<void> {
   el.siteSave.addEventListener("click", () => {
     const taken = siteTaken;
     if (
-      siteSave === null ||
-      (siteSave.step !== "form" && siteSave.step !== "failed") ||
+      session.site === null ||
+      (session.site.step !== "form" && session.site.step !== "failed") ||
       taken === null
     ) {
       return;
     }
-    const { shot, url, payload, commit } = taken;
-    const base = siteSave;
+    const { shot, url, body } = taken;
+    const { payload, commit } = body;
+    const base = session.site;
     const title = el.siteTitle.value;
     const note = el.siteNote.value;
-    siteSave = { ...base, step: "saving", problem: null };
+    session.site = { ...base, step: "saving", problem: null };
     render();
     // A popup closed mid-save says so on the toolbar, as a clip's does.
     const watch = reportClip(
@@ -1830,7 +1723,7 @@ async function main(): Promise<void> {
         inVault = true;
         watch.saved();
         const ref = siteRef(file.slug);
-        siteSave = {
+        session.site = {
           ...base,
           step: "saved",
           updated,
@@ -1840,7 +1733,7 @@ async function main(): Promise<void> {
             vault: vaultFileUrl(config, file.path),
           },
         };
-        siteSavedAt = nowIso;
+        session.siteSavedAt = nowIso;
         // Remove, and the collections, act on the site from here.
         clippedSlug = ref;
         offerRemoval(ref);
@@ -1853,7 +1746,7 @@ async function main(): Promise<void> {
         void offerClipCollections(ref);
       } catch (error) {
         console.error("saving the site failed:", error);
-        siteSave = {
+        session.site = {
           ...base,
           step: "failed",
           problem: describeClipError(error, m),
@@ -1866,14 +1759,14 @@ async function main(): Promise<void> {
   });
 
   function cancelRemoval(): void {
-    if (removal?.step !== "confirming") return;
+    if (session.removal?.step !== "confirming") return;
     updateRemoval({ step: "offered", title: null });
     repaint();
     el.removeOffer.focus();
   }
   el.removeCancel.addEventListener("click", cancelRemoval);
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && removal?.step === "confirming") {
+    if (event.key === "Escape" && session.removal?.step === "confirming") {
       event.preventDefault();
       cancelRemoval();
     }
@@ -1881,7 +1774,7 @@ async function main(): Promise<void> {
 
   el.removeConfirmButton.addEventListener("click", () => {
     const slug = removeSlug;
-    if (slug === null || removal?.step !== "confirming") return;
+    if (slug === null || session.removal?.step !== "confirming") return;
     void (async () => {
       updateRemoval({ step: "removing" });
       repaint();
