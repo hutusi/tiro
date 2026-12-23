@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { SITE_NOTE_MAX_CHARS } from "@tiro/shared";
+import { Window } from "happy-dom";
 import { messages } from "../src/i18n.ts";
 import { type SiteState, siteUrl, siteView } from "../src/popup/site-view.ts";
 import { type PopupState, popupView } from "../src/popup/view.ts";
@@ -267,7 +268,11 @@ describe("the note field", () => {
     const html = await Bun.file(
       new URL("../src/popup/popup.html", import.meta.url),
     ).text();
-    const limit = /id="site-note"[^>]*\bmaxlength="(\d+)"/.exec(html)?.[1];
-    expect(Number(limit)).toBe(SITE_NOTE_MAX_CHARS);
+    const popup = new new Window().DOMParser().parseFromString(
+      html,
+      "text/html",
+    );
+    const note = popup.querySelector("textarea#site-note");
+    expect(note?.getAttribute("maxlength")).toBe(String(SITE_NOTE_MAX_CHARS));
   });
 });
