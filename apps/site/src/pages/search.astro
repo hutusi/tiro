@@ -576,7 +576,7 @@ const notice = import.meta.env.DEV ? t.devNotice : t.unavailable;
       rest = null;
     };
 
-    input.addEventListener("input", async () => {
+    const search = async () => {
       const id = ++request;
       const raw = input.value.trim();
       clearButton.hidden = input.value === "";
@@ -620,11 +620,13 @@ const notice = import.meta.env.DEV ? t.devNotice : t.unavailable;
         return;
       }
       await showPage(response.results, 0, id);
-    });
+    };
+
+    input.addEventListener("input", search);
 
     clearButton.addEventListener("click", () => {
       input.value = "";
-      input.dispatchEvent(new Event("input"));
+      search();
       input.focus();
     });
 
@@ -641,7 +643,7 @@ const notice = import.meta.env.DEV ? t.devNotice : t.unavailable;
     const q = new URLSearchParams(location.search).get("q");
     if (q) {
       input.value = q;
-      input.dispatchEvent(new Event("input"));
+      search();
     }
   }
 </script>
