@@ -45,8 +45,9 @@ export interface RunContext {
   network: Pick<PipelineDeps, "fetchImpl" | "resolveHost">;
   now: () => Date;
   deadline: Deadline;
-  /** A forced redo asks for the work to be done again, which for a checkpoint
-   * means starting from nothing rather than resuming. */
+  /** `--force`: items already processed are done again. What that means for
+   * work saved along the way is each stage's own rule, stated where it is
+   * applied: `pdf-body.ts` for a conversion, ADR 0008 for a translation. */
   force: boolean;
   tagging: Tagging;
   /** What the run did, added to as it goes. */
@@ -72,10 +73,9 @@ export interface PipelineReport {
   errored: {
     slug: string;
     error: string;
-    /** Whether the article is left pending, so a later run retries it. A
-     * forced redo whose checkpoint could not be cleared is deliberately left
-     * processed instead: making it pending would hand it to an ordinary run
-     * that reuses the checkpoint nobody could remove. */
+    /** Whether a later run will retry it. False only when a forced item could
+     * not be returned to pending: it still carries its marker, so an ordinary
+     * run takes it for finished and skips it. */
     staysPending: boolean;
   }[];
   /** Left for a later run because this one ran out of budget — not a failure:

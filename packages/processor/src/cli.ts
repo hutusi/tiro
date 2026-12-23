@@ -171,10 +171,10 @@ async function run(vault: string): Promise<number> {
   if (report.errored.length > 0) {
     for (const failure of report.errored) {
       // "stays pending" is a promise about the next run, and it is not always
-      // true: an article whose marker could not be cleared, or whose forced
-      // checkpoint could not be removed, keeps `processed_at` and will be
-      // skipped rather than retried. Saying so either way beats a reassurance
-      // that sends the operator back to a queue the article is not in.
+      // true: an article whose marker could not be cleared keeps
+      // `processed_at` and will be skipped rather than retried. Saying so
+      // either way beats a reassurance that sends the operator back to a
+      // queue the article is not in.
       console.warn(
         failure.staysPending
           ? `warning: ${failure.slug} failed and stays pending: ${failure.error}`
