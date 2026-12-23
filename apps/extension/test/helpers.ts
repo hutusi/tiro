@@ -27,7 +27,7 @@ export interface ChromeStorageMock {
   sync: StorageAreaMock;
 }
 
-function makeArea(): StorageAreaMock {
+export function makeArea(): StorageAreaMock {
   const data: Record<string, unknown> = {};
   return {
     // A getter, not a plain property: assigning to it throws in module scope

@@ -15,7 +15,7 @@ import { type SiteState, type SiteView, siteView } from "./site-view.ts";
  * the upload — and keeps its facts in a `PopupState`. This module turns that into
  * a `PopupView` the DOM can be painted from in one place. Pure, so every state
  * the popup can be in is a test case rather than a page to find in the wild
- * (the popup has no DOM harness, see test/popup-view.test.ts).
+ * (test/popup-view.test.ts; test/popup.test.ts runs the popup itself).
  */
 export type Phase =
   | "blocked"
