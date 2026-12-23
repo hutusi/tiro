@@ -24,25 +24,47 @@ import {
   snapshotAssetName,
 } from "@tiro/shared";
 import type TurndownService from "turndown";
-
-/** Marks a recovered formula for the Turndown rule in clipper.ts. */
-export const MATH_ATTR = "data-tiro-math";
-
-/**
- * Carries a fence's language across Readability, which strips `class`.
- *
- * The second marker on the `MATH_ATTR` contract, and it exists for a narrower
- * reason: `_cleanClasses` removes the `class` attribute from every element
- * Readability returns, and Turndown reads a fence's language *only* from
- * `language-*` on the `<code>`. So the language this file works out is erased
- * between the two, and every one of the vault's 50 fences is bare — the whole
- * of `recoverCodeBlocks`' language handling, and the ten tests covering it, has
- * been dead on the shipping path since it was written, because those tests go
- * straight from `prepareForClipping` to `htmlToMarkdown` and never run
- * Readability. A `data-*` attribute survives untouched, so the language rides
- * one across and `restoreCodeLanguagesIn` puts the class back afterwards.
- */
-export const CODE_LANG_ATTR = "data-tiro-lang";
+import { truncateExcerpt } from "./dom/excerpt.ts";
+import {
+  breaksAreSafe,
+  CAPTION_INLINE,
+  captionSource,
+  classListOf,
+  followableUrl,
+  insideLink,
+  isFoldableContent,
+  meaningfulChildren,
+  retagged,
+} from "./dom/helpers.ts";
+import {
+  ANCHOR_ATTR,
+  ANCHOR_ID,
+  ASIDE_ATTR,
+  CODE_LANG_ATTR,
+  FIGURE_ATTR,
+  MATH_ATTR,
+  PULL_QUOTE_ATTR,
+  RESCUED_ATTR,
+} from "./dom/markers.ts";
+import {
+  FIGURE_LABEL,
+  KEEP_MARK,
+  VIDEO_LABEL,
+  VIDEO_PLACEHOLDER,
+} from "./dom/placeholders.ts";
+import {
+  BYLINE,
+  hiddenOrWithinHidden,
+  hidesElement,
+  looksLikeLazyImage,
+  MAYBE_A_CANDIDATE,
+  NEGATIVE_EXCEPT_MEDIA,
+  pageHides,
+  readabilityHides,
+  readabilityRemoves,
+  UNLIKELY_CANDIDATES,
+  UNLIKELY_ROLES,
+} from "./dom/readability-rules.ts";
 
 const TEX_ANNOTATION = 'annotation[encoding="application/x-tex"]';
 
@@ -229,17 +251,6 @@ function normalizeMath(doc: Document): void {
     if (!element.isConnected) continue;
     replaceMath(doc, element);
   }
-}
-
-function classListOf(element: Element): string[] {
-  return (
-    (element.getAttribute("class") ?? "")
-      // SyntaxHighlighter writes `class="brush: js;"` — one token, oddly spaced.
-      .replace(/\s*:\s*/g, ":")
-      .split(/\s+/)
-      .map((name) => name.replace(/;$/, ""))
-      .filter((name) => name !== "")
-  );
 }
 
 function languageFromClasses(
@@ -877,26 +888,6 @@ function retagXArticleBlocks(doc: Document): void {
   }
 }
 
-/** Whether the page hides `element` or anything it sits in. */
-function hiddenOrWithinHidden(element: Element): boolean {
-  for (
-    let node: Element | null = element;
-    node !== null;
-    node = node.parentElement
-  ) {
-    if (pageHides(node)) return true;
-  }
-  return false;
-}
-
-/**
- * Marks a pull quote across Readability, for `pullQuoteTurndownRule` (ADR
- * 0041). Found by this marker and never by tag, for the reason `FIGURE_ATTR`
- * gives: a quote that is a sibling of the container Readability picks comes
- * back renamed to `<div>`.
- */
-export const PULL_QUOTE_ATTR = "data-tiro-pullquote";
-
 /** What a page calls a pull quote: The Atlantic's CMS attribute, or the class
  * Substack, Literary Hub and most hand-written themes use. */
 const PULL_QUOTE_CLASS = /^pull-?quote$/i;
@@ -968,13 +959,6 @@ function markPullQuotes(doc: Document): void {
     pullQuoteHost(element, doc).setAttribute(PULL_QUOTE_ATTR, "");
   }
 }
-
-/**
- * Marks an `<aside>` across Readability, for `dropAppendedAsides`. Found by
- * this marker and never by tag, because the one that matters comes back
- * renamed `<div>`.
- */
-export const ASIDE_ATTR = "data-tiro-aside";
 
 /**
  * Mark every `<aside>` left once pull quotes are taken out (`markPullQuotes`
@@ -1328,14 +1312,6 @@ function mediaRescues(
  */
 const HIDDEN_AROUND_ATTR = "data-tiro-hidden-around";
 
-/**
- * Marks a box `keepMediaBoxesThroughCleanup` rescued, so a pass after
- * Readability can ask what main's article held. `articleLeadIn` reads the
- * article to decide whether Readability kept the page's header, and a rescued
- * box repeating the cover picture is not evidence that it did.
- */
-export const RESCUED_ATTR = "data-tiro-rescued";
-
 /** Take both markers off a page that wrote them itself, before anything here
  * does — `markHiddenMediaBoxes` says why. */
 function clearMediaMarkers(doc: Document): void {
@@ -1424,17 +1400,6 @@ export function dropAppendedAsides(article: Element): DroppedAsides {
   return dropped;
 }
 
-/** The text of the first paragraph in `html` that says something. */
-export function firstParagraphText(html: string, doc: Document): string {
-  const scratch = doc.implementation.createHTMLDocument("");
-  scratch.body.innerHTML = html;
-  for (const paragraph of Array.from(scratch.querySelectorAll("p"))) {
-    const text = (paragraph.textContent ?? "").trim();
-    if (text !== "") return text;
-  }
-  return "";
-}
-
 /** Readability's `DIV_TO_P_ELEMS`: a `<div>` holding none of these, at any
  * depth, is one it turns into a paragraph itself. */
 const READABILITY_BLOCKS = "blockquote, dl, div, img, ol, p, pre, table, ul";
@@ -1478,20 +1443,6 @@ function pullQuoteHost(element: Element, doc: Document): Element {
   return quote.querySelector(READABILITY_BLOCKS) === null
     ? retagged(quote, "p", doc)
     : quote;
-}
-
-/** `element` as a `tag`, with every attribute and child it had, in its
- * place. */
-function retagged(element: Element, tag: string, doc: Document): Element {
-  const replacement = doc.createElement(tag);
-  for (const attribute of Array.from(element.attributes)) {
-    replacement.setAttribute(attribute.name, attribute.value);
-  }
-  for (const child of Array.from(element.childNodes)) {
-    replacement.appendChild(child);
-  }
-  element.replaceWith(replacement);
-  return replacement;
 }
 
 /**
@@ -1602,85 +1553,6 @@ function dropChartSvgs(doc: Document): void {
 }
 
 /**
- * Inline elements a caption may carry into a paragraph.
- *
- * An allow-list, not a list of blocks to reject, because the two failures are
- * not symmetric. An inline element missing from this list costs a figure,
- * which then converts exactly as it does today. A *block* element missing from
- * a reject-list costs the promise this pass exists to make: Turndown puts
- * blank lines around anything it calls a block, and the single block becomes
- * several, which is the alignment contract in ADR 0003. Turndown's block set
- * is long — section, article, aside, dl, hr and more — and a reject-list would
- * have to stay in sync with the library to stay correct.
- */
-const CAPTION_INLINE: ReadonlySet<string> = new Set([
-  "A",
-  "ABBR",
-  "B",
-  "BDI",
-  "BDO",
-  "BR",
-  "CITE",
-  "CODE",
-  "DEL",
-  "DFN",
-  "EM",
-  "I",
-  "IMG",
-  "INS",
-  "KBD",
-  "MARK",
-  "Q",
-  "RP",
-  "RT",
-  "RUBY",
-  "S",
-  "SAMP",
-  "SMALL",
-  "SPAN",
-  "STRONG",
-  "SUB",
-  "SUP",
-  "TIME",
-  "U",
-  "VAR",
-  "WBR",
-]);
-
-/** Children that carry content; whitespace between tags does not. */
-function meaningfulChildren(element: Element): Node[] {
-  return Array.from(element.childNodes).filter((node) => {
-    if (node.nodeName === "#comment") return false;
-    if (node.nodeName === "#text") {
-      return (node.textContent ?? "").trim() !== "";
-    }
-    return true;
-  });
-}
-
-/** True when everything inside `root` is content a paragraph can hold. */
-function isFoldableContent(root: Element): boolean {
-  for (const element of Array.from(root.querySelectorAll("*"))) {
-    if (!CAPTION_INLINE.has(element.nodeName)) return false;
-    // A recovered display formula emits its own blank lines (mathTurndownRule),
-    // and a <p> is not one of the BLOCK_HOSTILE contexts that demote it to
-    // inline — so it would split the block from inside an allowed <span>.
-    if (element.getAttribute(MATH_ATTR) === "display") return false;
-  }
-  return true;
-}
-
-/** True when any ancestor of `node` is a link. */
-function insideLink(node: Element): boolean {
-  let current: Node | null = node.parentNode;
-  while (current !== null) {
-    if (current.nodeName === "A") return true;
-    current = current.parentNode;
-  }
-  return false;
-}
-
-/**
  * The link wrapping `image` inside `figure`, if the figure holds one.
  *
  * A captioned image linking to its full-size version is the common lightbox
@@ -1788,93 +1660,6 @@ function pictureOf(image: Element, figure: Element): Element | null {
 }
 
 /**
- * True when every line break in the caption survives the fold.
- *
- * Turndown writes a `<br>` as `"  \n"`, so two in a row make a blank line —
- * and a blank line ends the block this pass promises is one. A break at the
- * very start does the same, because the separator inserted before the caption
- * is itself a break. A single break between lines, or one at the end, keeps
- * the block whole and is worth allowing: captions marked up over two lines
- * are common, and rejecting them would cost figures for nothing.
- *
- * Flattened across nesting, because `<em>A<br><br>B</em>` produces the same
- * blank line as `A<br><br>B` does.
- */
-function breaksAreSafe(source: Element): boolean {
-  const sequence: ("break" | "content")[] = [];
-  const collect = (node: Node): void => {
-    for (const child of Array.from(node.childNodes)) {
-      if (child.nodeName === "BR") {
-        sequence.push("break");
-      } else if (child.nodeName === "#text") {
-        if ((child.textContent ?? "").trim() !== "") sequence.push("content");
-      } else if (child.nodeName === "IMG") {
-        sequence.push("content");
-      } else {
-        collect(child);
-      }
-    }
-  };
-  collect(source);
-  if (sequence[0] === "break") return false;
-  return !sequence.some(
-    (kind, index) => kind === "break" && sequence[index - 1] === "break",
-  );
-}
-
-/**
- * The element whose children hold the caption's inline content, or `null` when
- * the caption carries anything a paragraph cannot absorb.
- */
-function captionSource(caption: Element): Element | null {
-  const children = meaningfulChildren(caption);
-  const [only] = children;
-  // A caption marked up as a single paragraph is the common shape and unwraps
-  // cleanly — but only when that paragraph is the caption's *whole* content.
-  // `Lead<p>Rest</p>Tail` is not that shape, and unwrapping it would publish
-  // `Rest` and silently drop the rest of the sentence.
-  const source =
-    children.length === 1 && only?.nodeName === "P"
-      ? (only as Element)
-      : caption;
-  if (!isFoldableContent(source) || !breaksAreSafe(source)) return null;
-  return source;
-}
-
-/**
- * What a video becomes when nothing better can be said: its link text, and its
- * poster's alt text. The page's own label wins when it gives one.
- */
-const VIDEO_LABEL = "Video";
-
-/**
- * Brackets the text the clipper gives an element so that Readability keeps it
- * — `keepVideosThroughReadability`'s for a video — so text that came from it
- * can be told from text an author wrote. A private-use character: no page's
- * metadata carries one by accident, and it is not whitespace, so the paragraph
- * still reads as holding text.
- */
-const KEEP_MARK = "\uE000";
-const VIDEO_PLACEHOLDER = `${KEEP_MARK}${VIDEO_LABEL}${KEEP_MARK}`;
-
-/**
- * What a figure the page draws with script becomes in the clip: the text of the
- * link back to the page, which is the one place the figure still works.
- */
-const FIGURE_LABEL = "Interactive figure";
-
-/**
- * Marks a `<figure>` that `keepScriptFiguresThroughReadability` emptied, so the
- * pass after Readability can find it again. Found by this marker and never by
- * tag: Readability renames a sibling it appends to the article to `<div>`.
- *
- * Its value is the figure's index among the page's figures as the clip found
- * them (`figureHosts`), which is how the extension names a figure to capture
- * (ADR 0039).
- */
-export const FIGURE_ATTR = "data-tiro-figure";
-
-/**
  * The snapshot a marked figure is shown by, as a bare id (`SNAPSHOT_ID`). Never
  * the file name: Readability turns any attribute on a `<figure>` whose value
  * looks like an image address into an `<img>` (`_fixLazyImages`), and
@@ -1889,25 +1674,6 @@ const SNAPSHOT_ATTR = "data-tiro-snapshot";
  * reads every attribute there for an image address (`_fixLazyImages`).
  */
 const FIGURE_LABEL_ATTR = "data-tiro-label";
-
-/** A video or picture address a reader can follow: http(s), resolved against
- * the page. `blob:` is what a streaming player hands its `<video>`, and it
- * means nothing outside the tab that made it; `data:` would put the file in
- * the markdown. */
-export function followableUrl(
-  value: string | null,
-  base: string,
-): string | null {
-  if (value === null || value.trim() === "") return null;
-  try {
-    const url = new URL(value.trim(), base);
-    return url.protocol === "http:" || url.protocol === "https:"
-      ? url.href
-      : null;
-  } catch {
-    return null;
-  }
-}
 
 /**
  * The file a `<video>` plays: its own `src`, else one of its `<source>`s —
@@ -2125,51 +1891,6 @@ function keepVideosThroughReadability(doc: Document): void {
 }
 
 /**
- * Readability's excerpt, unless it was read out of a placeholder the clipper
- * added.
- *
- * With no description in the page's metadata, Readability uses the text of the
- * article's first `<p>`. When that paragraph holds a video, its text is the
- * video's: the label `keepVideosThroughReadability` adds, or the page's own
- * "your browser does not support video" — so an article opening on its demo was
- * summarised as `Video`, in the popup, the frontmatter and the site's feed,
- * even when the video itself was then dropped from the body. A script-drawn
- * figure is the same case: an interactive article opens on one, and a `<div>`
- * wrapped round it becomes the `<p>` holding its label.
- *
- * Recognised by `KEEP_MARK`, which only a placeholder carries. Comparing
- * the excerpt with the first paragraph's text was tried first and cannot tell
- * where an excerpt came from: a page whose `<meta name="description">` is
- * "Video" — or whatever its fallback said — matched, and lost its authored
- * description to a later paragraph. Readability takes metadata from the
- * page's `<head>` and JSON-LD, which never hold the mark, so an excerpt that
- * carries it was read out of the body, and anything else passes through.
- *
- * Rebuilt from the first paragraph that still says something once every
- * placeholder is gone — the one Readability would have taken had the video's
- * paragraph been deleted, as it was before videos were kept.
- */
-export function excerptWithoutPlaceholders(
-  excerpt: string,
-  content: string,
-  doc: Document,
-): string {
-  if (!excerpt.includes(KEEP_MARK)) return excerpt;
-  const scratch = doc.implementation.createHTMLDocument("");
-  scratch.body.innerHTML = content;
-  for (const placeholder of Array.from(
-    scratch.querySelectorAll(`video, [${FIGURE_ATTR}]`),
-  )) {
-    placeholder.remove();
-  }
-  for (const paragraph of Array.from(scratch.querySelectorAll("p"))) {
-    const text = (paragraph.textContent ?? "").trim();
-    if (text !== "") return text;
-  }
-  return "";
-}
-
-/**
  * Give every `<video>` in already-extracted article HTML a shape markdown can
  * carry: its poster frame, linking to the file it plays.
  *
@@ -2282,16 +2003,6 @@ function replaceWithPoster(
 }
 
 /**
- * Readability's `_fixLazyImages` tests, copied from `Readability.js` (0.6.0,
- * ~2389). An attribute whose value looks like an image address becomes an
- * image — and on a `<figure>` with no image inside, a new `<img>` appended to
- * it. A figure, or anything in it, carrying one is an image the page has yet to
- * load, not a figure it draws.
- */
-const LAZY_SRCSET = /\.(jpg|jpeg|png|webp)\s+\d/;
-const LAZY_SRC = /^\s*\S+\.(jpg|jpeg|png|webp)\S*\s*$/;
-
-/**
  * What a drawn figure's slot holds before its script runs — the empty
  * containers it fills, and the scripts and styles that fill them — and the
  * canvas it draws into once it has.
@@ -2353,16 +2064,6 @@ function directCaption(figure: Element): Element | null {
     if (child.tagName.toUpperCase() === "FIGCAPTION") return child;
   }
   return null;
-}
-
-function looksLikeLazyImage(element: Element): boolean {
-  for (const attr of Array.from(element.attributes)) {
-    if (LAZY_SRCSET.test(attr.value) || LAZY_SRC.test(attr.value)) return true;
-    // A picture painted as a background is an image too, and one this would
-    // otherwise replace with a description of nothing.
-    if (attr.name === "style" && /url\(/i.test(attr.value)) return true;
-  }
-  return false;
 }
 
 /** Text outside the caption, scripts and styles — what the figure says in
@@ -2730,36 +2431,9 @@ function isCaptionBox(node: Element): boolean {
   );
 }
 
-/** Readability's `UNLIKELY_ROLES` (`Readability.js:177`): a region it removes
- * before scoring, whatever it holds. */
-export const UNLIKELY_ROLES: ReadonlySet<string> = new Set([
-  "menu",
-  "menubar",
-  "complementary",
-  "navigation",
-  "alert",
-  "alertdialog",
-  "dialog",
-]);
-
 /** Text with its whitespace collapsed, as a reader sees it. */
 function collapsed(text: string | null): string {
   return (text ?? "").replace(/\s+/g, " ").trim();
-}
-
-/**
- * True when Readability would remove `element` before reading it: hidden, or
- * named or cast as furniture. The pass below replaces a chart's whole inside,
- * so whatever it keeps from there is no longer Readability's to judge — and a
- * caption it has already ruled out must not be published on its behalf.
- */
-function readabilityRemoves(element: Element): boolean {
-  if (pageHides(element)) return true;
-  const names = `${element.getAttribute("class") ?? ""} ${element.getAttribute("id") ?? ""}`;
-  if (UNLIKELY_CANDIDATES.test(names) && !MAYBE_A_CANDIDATE.test(names)) {
-    return true;
-  }
-  return UNLIKELY_ROLES.has(element.getAttribute("role") ?? "");
 }
 
 /** What a chart host comes to: what it shows, by the page's own words, and
@@ -3549,45 +3223,6 @@ function unwrapMediaWrappers(doc: Document): void {
 }
 
 /**
- * Readability's `unlikelyCandidates` / `okMaybeItsACandidate` pair and its
- * `byline` regex, copied from `Readability.js:140` and `:150`.
- *
- * These are a *different* judgement from the one this pass exists to correct.
- * `_getClassWeight` gives an element a score and its regex contains `media`;
- * these delete a region outright, before scoring, and deliberately do not.
- * Keeping the two apart is what lets a gallery be rescued without a sidebar
- * being rescued alongside it.
- */
-const UNLIKELY_CANDIDATES =
-  /-ad-|ai2html|banner|breadcrumbs|combx|comment|community|cover-wrap|disqus|extra|footer|gdpr|header|legends|menu|related|remark|replies|rss|shoutbox|sidebar|skyscraper|social|sponsor|supplemental|ad-break|agegate|pagination|pager|popup|yom-remote/i;
-const MAYBE_A_CANDIDATE = /and|article|body|column|content|main|shadow/i;
-export const BYLINE = /byline|author|dateline|writtenby|p-author/i;
-
-/**
- * Readability's `negative` regex (`Readability.js:146`) with the single token
- * `media` removed — the one collision this pass exists to correct.
- *
- * `_getClassWeight` docks 25 points for any of these, and `_cleanConditionally`
- * deletes an element outright once `weight + contentScore < 0`. That is how a
- * gallery is lost, so every *other* token here deletes furniture the same way
- * and is doing its job: `promo`, `widget`, `contact`, `share`, `tags` and the
- * rest name things a reader did not ask for.
- *
- * `hidden` is the one that would hurt most. `class="hidden"` is how Tailwind
- * and Bootstrap spell `display: none`, and Readability catches it *only* here —
- * `_isProbablyVisible` reads the inline style attribute, not a stylesheet — so
- * discarding this class is enough to publish content the page never rendered.
- * `readabilityHides` cannot cover it: there is no stylesheet in scope to ask.
- *
- * Splitting one token out of a copied regex is worth the awkwardness. The
- * alternative — matching `negative` and then re-testing to see whether `media`
- * was the reason — has to decide what a class matching both `media` and `promo`
- * means, and the answer is "leave it alone", which is what this already says.
- */
-const NEGATIVE_EXCEPT_MEDIA =
-  /-ad-|hidden|^hid$| hid$| hid |^hid |banner|combx|comment|com-|contact|footer|gdpr|masthead|meta|outbrain|promo|related|scroll|share|shoutbox|sidebar|skyscraper|sponsor|shopping|tags|widget/i;
-
-/**
  * Attributes a wrapper may carry and still be nothing but layout.
  *
  * `data-*` joins them because Readability reads none of it on a `<div>`, and
@@ -3639,43 +3274,6 @@ function carriesMoreThanLayout(element: Element): boolean {
     return true;
   }
   return BYLINE.test(names);
-}
-
-/**
- * Mirrors Readability's `_isProbablyVisible`, which is what decides whether an
- * element's subtree is dropped before scoring even begins.
- *
- * Stricter than the original in one place — Readability's `fallback-image`
- * escape hatch is a substring test over the whole `className`, and this is a
- * class-name test — because the two failures are not symmetric. Reporting
- * "hidden" for something Readability would keep only means the wrapper stays,
- * which is exactly today's behaviour. The reverse republishes a picture the
- * page hid.
- */
-function readabilityHides(element: Element): boolean {
-  if (element.hasAttribute("hidden")) return true;
-  if (
-    element.getAttribute("aria-hidden") === "true" &&
-    !classListOf(element).includes("fallback-image")
-  ) {
-    return true;
-  }
-  const style = (element as HTMLElement).style;
-  return style?.display === "none" || style?.visibility === "hidden";
-}
-
-/**
- * True when the page hides `element` itself, by any means a detached DOM can
- * read: Readability's own test, or a class that spells `display: none`
- * (`hidesElement`, which counts `md:hidden` as hidden because no viewport is
- * here to say otherwise). A stylesheet rule is out of reach, since there is no
- * stylesheet in scope. Ancestors are the caller's to walk.
- */
-export function pageHides(element: Element): boolean {
-  return (
-    readabilityHides(element) ||
-    classListOf(element).some((token) => hidesElement(token, element))
-  );
 }
 
 /**
@@ -3812,119 +3410,6 @@ function isLayoutCollision(token: string, element: Element): boolean {
   if (!NEGATIVE_EXCEPT_MEDIA.test(token)) return false;
   if (hidesElement(token, element)) return false;
   return !NEGATIVE_EXCEPT_MEDIA.test(token.replace(/hidden|scroll/gi, ""));
-}
-
-/**
- * Utility classes that contain a visibility word without hiding the element —
- * the collisions this pass exists to correct, named one at a time.
- *
- * An allow-list, and the direction matters. Missing an entry here costs a code
- * block, which then converts exactly as it does today; missing a *hiding* form
- * publishes markup the reader was never shown. That asymmetry is the same one
- * `readabilityHides` is written on, so the list stays short and explicit rather
- * than clever. `not-sr-only` and `backface-hidden` are on it because they
- * contain a hiding word while doing the opposite, or nothing.
- */
-const LAYOUT_NOT_HIDDEN: ReadonlySet<string> = new Set([
-  "overflow-hidden",
-  "overflow-x-hidden",
-  "overflow-y-hidden",
-  "outline-hidden",
-  "backface-hidden",
-  "not-sr-only",
-]);
-
-/**
- * Words that mean "not rendered", matched as substrings the way Readability's
- * own regex does.
- *
- * A substring test, deliberately, and this is the second correction to it. The
- * first draft dropped the negative regex wholesale and published furniture. The
- * second matched whole tokens only, which fixed `overflow-hidden` but let
- * `u-hidden`, `js-hidden`, `hidden-sm` and `always-hidden` through — every
- * framework's own spelling of `display: none`, each one excluded by Readability
- * before this pass ran. Worse, the comment here argued they were fine as
- * "conditionally hidden, the same category as `md:hidden`" *after* `md:hidden`
- * had already been moved to the refusing side, so the category had been settled
- * the other way and half of it was left behind.
- *
- * Matching the way Readability does and naming the exceptions is what keeps the
- * two halves consistent: a class hides its element unless this file can say
- * exactly why it does not.
- *
- * Readability catches `class="hidden"` here alone — `_isProbablyVisible` reads
- * the inline style attribute, and there is no stylesheet in scope to ask — so
- * this test is the only thing standing between the unwrap and republishing an
- * inactive tab panel. That is the ADR 0011 failure, one pass earlier.
- */
-const HIDDEN_WORDS = /hidden|invisible|sr-only|screen-reader|^d-none$|^hide$/i;
-
-/**
- * True when one class token hides `element` outright.
- *
- * A Tailwind utility can carry variant prefixes — `md:hidden`,
- * `data-[state=inactive]:hidden` — and the question is whether the condition
- * holds *here*. Only one kind can be answered from a detached DOM:
- *
- * - A `data-[…]` variant names an attribute that can simply be looked up, so it
- *   is: a tab panel that is really inactive carries `data-state="inactive"`,
- *   and an exit animation that is not running leaves no `data-ending-style` at
- *   all. Reading it is what keeps a live tabbed code sample.
- * - Every other variant — `md:`, `dark:`, `print:`, `hover:` — names a state
- *   there is no viewport, theme or pointer here to evaluate. **Unanswerable
- *   counts as hidden.** An earlier draft reasoned that such an element is
- *   rendered in the complementary state and published it, which is backwards:
- *   at the reader's own breakpoint `md:hidden` really is `display: none`, and
- *   Readability was excluding it before this pass ran. Refusing costs the block
- *   nothing it was not already losing; admitting publishes markup the page did
- *   not render.
- *
- * A doubly-prefixed token (`md:data-[x]:hidden`) is unanswerable for the same
- * reason and is refused with them.
- */
-function hidesElement(token: string, element: Element): boolean {
-  const cut = token.lastIndexOf(":");
-  const base = token.slice(cut + 1).toLowerCase();
-  if (LAYOUT_NOT_HIDDEN.has(base)) return false;
-  if (!HIDDEN_WORDS.test(base)) return false;
-  if (cut === -1) return true;
-  // The attribute name is deliberately narrow. `data-[state~=inactive]` and its
-  // kind are CSS attribute *operators*, which this does not model, and letting
-  // one through as an unknown name would answer "not hidden" for a condition
-  // that was never read.
-  const condition = token
-    .slice(0, cut)
-    .match(/^data-\[([a-z0-9_-]+)(?:=(.*))?\]$/i);
-  // Not a condition this can evaluate, so it is not one this may dismiss.
-  if (condition === null) return true;
-  const actual = element.getAttribute(`data-${condition[1]}`);
-  if (actual === null) return false;
-  const wanted = condition[2];
-  if (wanted === undefined) return true;
-  const value = attributeValue(wanted);
-  return value === null ? true : actual === value;
-}
-
-/**
- * The plain attribute value a `data-[…=…]` variant is asking about, or `null`
- * when the form is one this does not model.
- *
- * Tailwind accepts the value quoted or bare — `data-[state='inactive']` and
- * `data-[state=inactive]` generate the same selector — and a page written the
- * first way was comparing `'inactive'` against the DOM's `inactive`, finding
- * them different, and concluding the panel was *not* hidden. Quotes are the
- * common case in HTML, where the class attribute's own `"` forces the inner
- * ones to be `'` or entities.
- *
- * Anything left holding whitespace or a stray quote is a selector flag or a
- * form nobody has modelled here — `data-[state=inactive i]` asks for a
- * case-insensitive match — and returns `null` so the caller can fall back to
- * treating it as hidden.
- */
-function attributeValue(raw: string): string | null {
-  const quoted = raw.match(/^(['"])(.*)\1$/);
-  const value = quoted?.[2] ?? raw;
-  return /^[^\s'"]*$/.test(value) ? value : null;
 }
 
 const CODE_CHROME_WRAPPERS: ReadonlySet<string> = new Set(["DIV", "SPAN"]);
@@ -4311,17 +3796,6 @@ function onlyChromeBetween(
  * display math degrades to inline rather than to either of those.
  */
 const BLOCK_HOSTILE = "td, th, li, blockquote, h1, h2, h3, h4, h5, h6";
-
-export const ANCHOR_ATTR = "data-tiro-anchor";
-
-/**
- * An id this is willing to carry into the vault, and the reason the whole
- * feature can ignore percent-encoding: every string matching this is its own
- * `decodeURIComponent`, so the fragment a link wrote and the id an element
- * carries are the same bytes either way. Anchored, because a page chooses these
- * and the value ends up inside an HTML attribute in a public article.
- */
-const ANCHOR_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
 
 /** Elements that hold a block's text directly — where an anchor can sit and
  * still be inline. */
@@ -4906,24 +4380,6 @@ function readLatexmlAuthors(doc: Document): string {
   // papers set the author line as plain text inside `.ltx_authors`. Better a
   // collapsed line than no author at all.
   return names.length > 0 ? names.join(", ") : collapseText(clone);
-}
-
-/**
- * Longest excerpt worth storing.
- *
- * An abstract is the right excerpt for a paper, but a whole one runs past 1,500
- * characters where the rest of the vault's excerpts have a median of 171 — and
- * the only thing that reads an excerpt is a `<meta name="description">` and an
- * RSS fallback, both of which truncate anyway. Cut on a word boundary so the
- * result is a sentence fragment rather than a broken word.
- */
-const EXCERPT_MAX = 400;
-
-export function truncateExcerpt(text: string): string {
-  if (text.length <= EXCERPT_MAX) return text;
-  const cut = text.slice(0, EXCERPT_MAX);
-  const boundary = cut.lastIndexOf(" ");
-  return `${(boundary === -1 ? cut : cut.slice(0, boundary)).trimEnd()}…`;
 }
 
 function readLatexmlAbstract(doc: Document): string {

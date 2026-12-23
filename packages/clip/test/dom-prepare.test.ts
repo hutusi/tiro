@@ -6,12 +6,14 @@ import { clipPage } from "../src/clip-page.ts";
 import {
   ANCHOR_ATTR,
   CODE_LANG_ATTR,
+  MATH_ATTR,
+  PULL_QUOTE_ATTR,
+} from "../src/dom/markers.ts";
+import {
   dropAppendedAsides,
   figureHosts,
   foldFiguresIn,
   keepMediaBoxesThroughCleanup,
-  MATH_ATTR,
-  PULL_QUOTE_ATTR,
   placeAnchorsIn,
   prepareForClipping,
   scriptFiguresIn,

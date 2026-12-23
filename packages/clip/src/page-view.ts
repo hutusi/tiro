@@ -1,4 +1,5 @@
-import { followableUrl, pageHides } from "./dom-prepare.ts";
+import { followableUrl } from "./dom/helpers.ts";
+import { pageHides } from "./dom/readability-rules.ts";
 
 /**
  * The page as it stood before Readability consumed it, read again by a pass

@@ -1,4 +1,4 @@
-import { pageHides } from "./dom-prepare.ts";
+import { pageHides } from "./dom/readability-rules.ts";
 
 /**
  * What a page says about itself, read before Readability consumes it: the

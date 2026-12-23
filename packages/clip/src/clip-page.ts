@@ -1,12 +1,12 @@
 import { Readability } from "@mozilla/readability";
 import { parseGitHubMarkdownUrl } from "@tiro/shared";
 import { articleLeadIn, readLeadEvidence } from "./article-lead.ts";
+import { firstParagraphText } from "./dom/excerpt.ts";
+import { excerptWithoutPlaceholders } from "./dom/placeholders.ts";
 import {
   type ClipOptions,
   type DroppedAsides,
   dropAppendedAsides,
-  excerptWithoutPlaceholders,
-  firstParagraphText,
   foldFiguresIn,
   hasLatexmlFullText,
   keepMediaBoxesThroughCleanup,
