@@ -27,7 +27,9 @@ export interface ChromeStorageMock {
   sync: StorageAreaMock;
 }
 
-function makeArea(): StorageAreaMock {
+/** Copies on the way in and on the way out, as Chrome does: a caller that
+ * changes what it read has stored nothing until it writes. */
+export function makeArea(): StorageAreaMock {
   const data: Record<string, unknown> = {};
   return {
     // A getter, not a plain property: assigning to it throws in module scope
@@ -36,16 +38,16 @@ function makeArea(): StorageAreaMock {
       return data;
     },
     async get(keys) {
-      if (keys === undefined || keys === null) return { ...data };
+      if (keys === undefined || keys === null) return structuredClone(data);
       const wanted = typeof keys === "string" ? [keys] : keys;
       const out: Record<string, unknown> = {};
       for (const key of wanted) {
-        if (key in data) out[key] = data[key];
+        if (key in data) out[key] = structuredClone(data[key]);
       }
       return out;
     },
     async set(items) {
-      Object.assign(data, items);
+      Object.assign(data, structuredClone(items));
     },
     async remove(keys) {
       for (const key of typeof keys === "string" ? [keys] : keys) {

@@ -16,8 +16,8 @@ import type { CaptureRun, PopupState } from "./view.ts";
  * `popup.html?state=<name>[&lang=zh]` in a development build
  * (`bun run build:dev`). UI sentences come from the selected message table so
  * the Chinese check is a Chinese page; article content stays as clipped.
- * Never bundled into a production build — popup.ts only imports this module
- * behind `__DEV_FIXTURES__`.
+ * Never bundled into a production build — only dev-fixtures.ts imports this
+ * module, and popup.ts imports that behind `__DEV_FIXTURES__`.
  */
 const preview = {
   title: "Harness Engineering for Self-Improvement",
