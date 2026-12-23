@@ -113,7 +113,6 @@ export const CollectionItemSchema = z.object({
    */
   section: z.string().trim().min(1).optional(),
 });
-export type CollectionItem = z.infer<typeof CollectionItemSchema>;
 
 /**
  * A collection's frontmatter.

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { parseGitHubMarkdownUrl } from "@tiro/shared";
 import type { FetchLike } from "../src/fetch-like.ts";
-import { clipGitHubDoc, needsRawFetch, RAW_ORIGIN } from "../src/github-doc.ts";
+import { clipGitHubDoc, RAW_ORIGIN } from "../src/github-doc.ts";
 
 const DOC = parseGitHubMarkdownUrl(
   "https://github.com/o/r/blob/main/docs/GUIDE.md",
@@ -91,24 +91,6 @@ describe("clipGitHubDoc", () => {
         fetch: serving({ [RAW]: "x".repeat(3 * 1024 * 1024) }),
       }),
     ).rejects.toThrow("too large");
-  });
-});
-
-describe("needsRawFetch", () => {
-  // A blob page's markdown is GitHub's rendering run back through Turndown,
-  // and committing it would replace a clip of the file itself.
-  test("a rendering of a GitHub file owes a fetch", () => {
-    expect(needsRawFetch({ markdownSource: false }, true)).toBe(true);
-  });
-
-  // The reader is already on the raw URL: the tab holds the bytes, and making
-  // them grant a permission to clip what is in front of them would be absurd.
-  test("the file itself owes nothing", () => {
-    expect(needsRawFetch({ markdownSource: true }, true)).toBe(false);
-  });
-
-  test("an ordinary page owes nothing", () => {
-    expect(needsRawFetch({ markdownSource: false }, false)).toBe(false);
   });
 });
 

@@ -14,13 +14,11 @@ export const PAPERS = ["white", "cream", "dark"] as const;
 export type Paper = (typeof PAPERS)[number];
 
 export const READER_MODES = ["both", "translation", "original"] as const;
-export type ReaderMode = (typeof READER_MODES)[number];
 
 /** The reader's body face: the reading serif, or the system's sans for a
  * reader who finds a serif tiring on a screen (ADR 0057). Titles stay serif
  * either way. */
 export const READER_FONTS = ["serif", "sans"] as const;
-export type ReaderFont = (typeof READER_FONTS)[number];
 
 /** The reader's column (栏宽): named steps rather than a free width, so every
  * line it can produce is one the design measured (ADR 0057). */

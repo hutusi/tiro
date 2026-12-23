@@ -305,7 +305,6 @@ export const ClipFrontmatterSchema = z.object({
     capture,
   }),
 });
-export type ClipFrontmatter = z.infer<typeof ClipFrontmatterSchema>;
 
 /** Full frontmatter after the processor has (possibly) run. */
 export const ArticleFrontmatterSchema = ClipFrontmatterSchema.extend({

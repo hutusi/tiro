@@ -1,10 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
-import {
-  clipArxivPaper,
-  needsFullTextFetch,
-  prepareFetchedDocument,
-} from "../src/arxiv.ts";
+import { clipArxivPaper, prepareFetchedDocument } from "../src/arxiv.ts";
 import { clipPage } from "../src/clip-page.ts";
 import type { FetchLike } from "../src/fetch-like.ts";
 
@@ -255,29 +251,6 @@ describe("clipArxivPaper", () => {
   });
 });
 
-describe("needsFullTextFetch", () => {
-  /**
-   * The gate that stops the abstract page overwriting a full-text clip. With
-   * `/abs/`, `/pdf/` and `/html/` collapsed onto one slug, committing the tab
-   * while a better body is a click away replaces the article and costs a full
-   * re-translation to undo.
-   */
-  test("gates a paper's page that is not the paper", () => {
-    expect(needsFullTextFetch({ latexmlFullText: false }, true)).toBe(true);
-  });
-
-  // The reason this is keyed on the document and not the URL: a reader already
-  // looking at /html/ has the full text in the tab, and must not be made to
-  // grant a permission to clip the page in front of them.
-  test("leaves a tab that already holds the full text alone", () => {
-    expect(needsFullTextFetch({ latexmlFullText: true }, true)).toBe(false);
-  });
-
-  test("never gates a page that is not a paper", () => {
-    expect(needsFullTextFetch({ latexmlFullText: false }, false)).toBe(false);
-  });
-});
-
 describe("clipPage reports whether the tab holds the paper", () => {
   const clipTab = (html: string, url: string) => {
     const window = new Window();
@@ -294,7 +267,6 @@ describe("clipPage reports whether the tab holds the paper", () => {
       "https://arxiv.org/html/2404.19756v1",
     );
     expect(payload.latexmlFullText).toBe(true);
-    expect(needsFullTextFetch(payload, true)).toBe(false);
   });
 
   // The case a URL-based gate would wave straight through.
@@ -304,7 +276,6 @@ describe("clipPage reports whether the tab holds the paper", () => {
       "https://arxiv.org/html/1412.6980",
     );
     expect(payload.latexmlFullText).toBe(false);
-    expect(needsFullTextFetch(payload, true)).toBe(true);
   });
 
   test("false for an abstract page", () => {
@@ -316,13 +287,13 @@ describe("clipPage reports whether the tab holds the paper", () => {
   });
 
   // The abstract page is a legitimate body when a paper has no HTML at all, so
-  // the popup must not gate on the predicate alone — it settles the gate once
+  // the popup must not gate on this field alone — it settles the gate once
   // the fetch has had its turn.
   test("the abstract-page fallback would gate itself without that settling", async () => {
     const clip = await clipArxivPaper(
       { id: "1412.6980" },
       deps({ "https://arxiv.org/abs/1412.6980": absHtml }),
     );
-    expect(needsFullTextFetch(clip.payload, true)).toBe(true);
+    expect(clip.payload.latexmlFullText).toBe(false);
   });
 });

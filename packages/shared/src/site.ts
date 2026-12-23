@@ -107,7 +107,6 @@ export const SiteClipFrontmatterSchema = z.object({
     source_url: z.string().optional(),
   }),
 });
-export type SiteClipFrontmatter = z.infer<typeof SiteClipFrontmatterSchema>;
 
 /** A site after the processor has (possibly) run. */
 export const SiteFrontmatterSchema = SiteClipFrontmatterSchema.extend({

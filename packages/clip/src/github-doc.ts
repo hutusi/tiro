@@ -36,20 +36,6 @@ export const RAW_ORIGIN = "https://raw.githubusercontent.com/*";
  */
 export const GITHUB_DOC_MAX_BYTES = 2 * 1024 * 1024;
 
-/**
- * Would clipping this payload file a rendering under the file's slug?
- *
- * The publisher-specific half of `needsFetch` in `clip-candidate.ts`: which
- * field of a payload means "this is the file". Kept here, and pure, because the
- * popup that acts on it has no test harness.
- */
-export function needsRawFetch(
-  payload: Pick<ClipPayload, "markdownSource">,
-  isGitHubDoc: boolean,
-): boolean {
-  return isGitHubDoc && !payload.markdownSource;
-}
-
 export interface GitHubClip {
   payload: ClipPayload;
   /**

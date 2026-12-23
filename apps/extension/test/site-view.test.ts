@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { SITE_NOTE_MAX_CHARS } from "@tiro/shared";
 import { messages } from "../src/i18n.ts";
 import { type SiteState, siteUrl, siteView } from "../src/popup/site-view.ts";
 import { type PopupState, popupView } from "../src/popup/view.ts";
@@ -256,5 +257,17 @@ describe("popupView, with Save as site", () => {
     expect(v.remove.confirm?.heading).toBe(m.removeSiteConfirmHeading);
     expect(v.remove.confirm?.note).toBe(m.removeSiteConfirmNote(VAULT));
     expect(v.site.offer.visible).toBe(false);
+  });
+});
+
+describe("the note field", () => {
+  // popup.html is static, so the limit is spelled there as well as in the
+  // contract. Nothing else would notice the two drifting apart.
+  test("accepts exactly as much as the contract says", async () => {
+    const html = await Bun.file(
+      new URL("../src/popup/popup.html", import.meta.url),
+    ).text();
+    const limit = /id="site-note"[^>]*\bmaxlength="(\d+)"/.exec(html)?.[1];
+    expect(Number(limit)).toBe(SITE_NOTE_MAX_CHARS);
   });
 });

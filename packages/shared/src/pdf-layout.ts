@@ -163,12 +163,6 @@ export function monospaceFonts(
   return fixed;
 }
 
-/** Bold by name, including LaTeX's `-Medi`, which is the bold face of the
- * Nimbus families every one of the measured papers uses. */
-export function isBoldFont(name: string): boolean {
-  return /bold|-medi|black|heavy|semib/i.test(fontFamily(name));
-}
-
 /** Sizes within this many points are one size. LaTeX bodies measure 9.7, 10 and
  * 10.9 across three papers, and neighbours inside one document differ by
  * tenths, so comparing exactly shatters a single logical size into several. */

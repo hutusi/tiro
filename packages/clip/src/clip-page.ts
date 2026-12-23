@@ -83,7 +83,8 @@ export function clipPage(
   const latexml = readLatexmlMetadata(doc);
   // Whether this document *is* the paper, rather than a page about it. The
   // popup needs it to decide whether clipping the tab would file a lesser body
-  // under a paper's canonical slug — see `needsFullTextFetch`.
+  // under a paper's canonical slug — see `isSourceBody` in the extension's
+  // `clip-candidate.ts`.
   const latexmlFullText = hasLatexmlFullText(doc);
   // An X Article's headline, which X labels and nothing else on the rendered
   // page names (ADR 0043). Taken out before Readability, so the body does not
