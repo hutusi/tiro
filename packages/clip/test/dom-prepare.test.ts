@@ -5,6 +5,7 @@ import { Window } from "happy-dom";
 import { clipPage } from "../src/clip-page.ts";
 import { placeAnchorsIn } from "../src/dom/anchors.ts";
 import { dropAppendedAsides } from "../src/dom/asides.ts";
+import { figureHosts } from "../src/dom/chart-figures.ts";
 import { foldFiguresIn } from "../src/dom/figures.ts";
 import {
   ANCHOR_ATTR,
@@ -13,12 +14,9 @@ import {
   PULL_QUOTE_ATTR,
 } from "../src/dom/markers.ts";
 import { keepMediaBoxesThroughCleanup } from "../src/dom/media-boxes.ts";
-import {
-  figureHosts,
-  prepareForClipping,
-  scriptFiguresIn,
-  videosAsPostersIn,
-} from "../src/dom-prepare.ts";
+import { scriptFiguresIn } from "../src/dom/script-figures.ts";
+import { videosAsPostersIn } from "../src/dom/videos.ts";
+import { prepareForClipping } from "../src/dom-prepare.ts";
 import { htmlToMarkdown } from "../src/markdown.ts";
 
 /**

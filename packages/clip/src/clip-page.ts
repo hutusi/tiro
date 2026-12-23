@@ -13,13 +13,9 @@ import { foldFiguresIn } from "./dom/figures.ts";
 import { hasLatexmlFullText, readLatexmlMetadata } from "./dom/latexml.ts";
 import { keepMediaBoxesThroughCleanup } from "./dom/media-boxes.ts";
 import { excerptWithoutPlaceholders } from "./dom/placeholders.ts";
-import {
-  type ClipOptions,
-  prepareForClipping,
-  scriptFiguresIn,
-  VIDEO_EMBEDS,
-  videosAsPostersIn,
-} from "./dom-prepare.ts";
+import { scriptFiguresIn } from "./dom/script-figures.ts";
+import { VIDEO_EMBEDS, videosAsPostersIn } from "./dom/videos.ts";
+import { type ClipOptions, prepareForClipping } from "./dom-prepare.ts";
 import { clipHackerNewsItem, isHackerNewsItem } from "./hacker-news.ts";
 import { htmlToMarkdown } from "./markdown.ts";
 import { pageDescription } from "./page-claims.ts";

@@ -10,6 +10,7 @@
  */
 export * from "./arxiv.ts";
 export * from "./clip-page.ts";
+export { figureHosts } from "./dom/chart-figures.ts";
 export * from "./dom-prepare.ts";
 export type { FetchLike } from "./fetch-like.ts";
 export * from "./github-doc.ts";
