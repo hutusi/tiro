@@ -225,6 +225,11 @@ export async function openPopup(setup: PopupSetup = {}): Promise<PopupHandle> {
     effects.push(detail === undefined ? { name } : { name, detail });
   }
 
+  async function untilReleased(name: string): Promise<void> {
+    const at = holds.findIndex((hold) => hold.name === name);
+    if (at !== -1) await holds.splice(at, 1)[0]?.opened;
+  }
+
   /** One call out of the popup: noted, held or failed as the test asked. */
   async function effect<T>(
     name: string,
@@ -232,8 +237,7 @@ export async function openPopup(setup: PopupSetup = {}): Promise<PopupHandle> {
     result: () => T | Promise<T>,
   ): Promise<T> {
     note(name, detail);
-    const at = holds.findIndex((hold) => hold.name === name);
-    if (at !== -1) await holds.splice(at, 1)[0]?.opened;
+    await untilReleased(name);
     const failure = fail[name];
     if (typeof failure === "string") throw new Error(failure);
     const value = await result();
@@ -294,6 +298,12 @@ export async function openPopup(setup: PopupSetup = {}): Promise<PopupHandle> {
     ...local,
     get data() {
       return local.data;
+    },
+    // Can be held, as `storage.get <key>`, but is not noted: what the popup
+    // reads of its own changes nothing outside it.
+    get: async (key: Parameters<typeof local.get>[0]) => {
+      await untilReleased(`storage.get ${String(key)}`);
+      return local.get(key);
     },
     set: (items: Record<string, unknown>) =>
       effect(`storage.set ${Object.keys(items).join(" ")}`, items, () =>

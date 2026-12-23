@@ -382,7 +382,34 @@ describe("a document read from its publisher", () => {
     expect(popup.text("source-fetch")).toBe(text.button);
     expect(popup.offers("clip")).toBe(false);
     expect(popup.names("fetch")).toEqual([]);
+    await popup.force("clip");
+    expect(popup.github.requests).toEqual([]);
   });
+
+  // An earlier popup's clipper can answer while this one is still starting,
+  // and this one's own may then never answer to put the screen right.
+  for (const [when, step] of [
+    ["the clip record", "storage.get tiroClipHistory"],
+    ["the permission", "permissions.contains"],
+  ] as const) {
+    test(`a late rendering does not open Clip while ${when} is looked up`, async () => {
+      const popup = await openPopup({
+        url: DOC,
+        web,
+        clip: null,
+        disclosed: false,
+      });
+      const release = popup.hold(step);
+      await popup.press("accept");
+      await popup.receive({ payload: rendered });
+      expect(popup.offers("clip")).toBe(false);
+      await release();
+      expect(popup.offers("clip")).toBe(false);
+      expect(popup.offers("source-fetch")).toBe(true);
+      await popup.force("clip");
+      expect(popup.github.requests).toEqual([]);
+    });
+  }
 
   test("asks within the click itself, and once", async () => {
     const popup = await openPopup({
@@ -510,6 +537,8 @@ describe("a document read from its publisher", () => {
     await popup.press("source-fetch");
     // No preview card to carry a note, so the outcome takes the message line.
     expect(popup.text("message")).toBe(m.fetchSources.arxiv.denied);
+    await popup.force("clip");
+    expect(popup.github.requests).toEqual([]);
   });
 });
 

@@ -14,6 +14,17 @@ numbers carry on unbroken.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Reopening the popup can no longer offer GitHub's rendering of a file as
+  the file.** On a GitHub Markdown page the popup keeps Clip shut until it has
+  the file itself, since both are saved as the same article. A popup closed
+  and opened again within moments could take the first one's late answer
+  before it had worked out that the page has a better source, and leave Clip
+  open. Pressing it would have replaced a saved file with GitHub's rendering.
+  An arXiv page had the same gap. The popup now takes no answer until it knows
+  the source, and checks again when Clip is pressed.
+
 ## [0.20.0] - 2026-12-13
 
 ### Changed

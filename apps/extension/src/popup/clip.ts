@@ -1,4 +1,3 @@
-import { hasNothingToClip } from "../clip-candidate.ts";
 import { commitClip, type Snapshot } from "../clip-commit.ts";
 import { reportClip } from "../clip-watch.ts";
 import { describeClipError } from "../errors.ts";
@@ -9,7 +8,7 @@ import { el } from "./elements.ts";
 import type { Removal } from "./removal.ts";
 import type { PageBody, PopupContext } from "./session.ts";
 import type { SiteSaving } from "./site.ts";
-import { figuresOffer } from "./state.ts";
+import { clipGated, figuresOffer } from "./state.ts";
 import { articleUrl, vaultFileUrl } from "./view.ts";
 
 /** Clip to vault: the press, the pictures it takes first, and the commit. */
@@ -29,17 +28,17 @@ export function listenForClip(
   },
 ): void {
   el.clip.addEventListener("click", () => {
-    // The empty check again, at the one place a commit starts: the view keeps
-    // the button shut over an empty body, and this is what holds if it ever
-    // does not. The body a capture reads again in its place is checked where
-    // it is taken (`placedBody`).
+    // The gate again, at the one place a commit starts: the view keeps the
+    // button shut over a body that must not be committed, and this is what
+    // holds if it ever does not. The body a capture reads again in its place
+    // is checked where it is taken (`placedBody`).
     const { body } = session;
     if (
       body === null ||
       session.committing ||
       removal.holds() ||
       site.holds() ||
-      hasNothingToClip(body.payload)
+      clipGated(session)
     ) {
       return;
     }

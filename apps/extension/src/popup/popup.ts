@@ -186,7 +186,6 @@ async function main(): Promise<void> {
       collections.enter(tiroPage);
       return;
     }
-    reader.begin();
     await recallClips(tab.url);
     if (configured) site.offer();
     await reader.read();

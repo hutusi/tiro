@@ -42,6 +42,25 @@ function fetchPolicy(session: Session): FetchPolicy {
     : { available: true, degradesToTab: session.source.degradesToTab };
 }
 
+/**
+ * Whether the body on screen must not be committed:
+ *
+ * - there is nothing in it, whichever source produced it;
+ * - it is a PDF whose publisher has the text, which would file a stub under
+ *   the paper's own slug — whatever came of the fetch;
+ * - it is a lesser body than its publisher has (`clipReady`, which judges
+ *   where a body came from, not what is in it).
+ */
+export function clipGated(session: Session): boolean {
+  const { body, source, attempt, tabResolved } = session;
+  if (body === null) return false;
+  return (
+    hasNothingToClip(body.payload) ||
+    (body.payload.pdfViewer && source !== null) ||
+    !clipReady(body, fetchPolicy(session), attempt.resolved, tabResolved)
+  );
+}
+
 /** Everything known, as the view model wants it. */
 export function popupState(
   session: Session,
@@ -51,12 +70,7 @@ export function popupState(
   const policy = fetchPolicy(session);
   const { body } = session;
   const payload = body?.payload ?? null;
-  // Never a button over an empty body, whichever source produced it.
-  // `clipReady` judges where a body came from, not what is in it.
-  const gated =
-    payload !== null &&
-    (hasNothingToClip(payload) ||
-      !clipReady(body, policy, session.attempt.resolved, session.tabResolved));
+  const gated = clipGated(session);
   // Derived here rather than latched by whoever noticed, because the block
   // would not survive being latched: every new body sets the phase to ready
   // and clears the problem, and an attempt that ends with a body on screen

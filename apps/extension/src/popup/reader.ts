@@ -15,9 +15,9 @@ import {
 /** Reads the page the popup opened on, from the tab and from its publisher
  * where it has one, and keeps the better body on screen. */
 export interface PageReader {
-  /** The page is an ordinary one: what the clipper says of it counts. */
-  begin(): void;
-  /** Read it, asking its publisher first where that is already allowed. */
+  /** Read it, asking its publisher first where that is already allowed. Only
+   * for a page known not to be a Tiro page: from here, what the clipper says
+   * of it counts. */
   read(): Promise<void>;
 }
 
@@ -95,15 +95,19 @@ export function createPageReader(
   }
 
   /**
-   * The tab is known to be an ordinary page. Until it is, no clip result is
-   * taken: a clipper an earlier popup session injected into this
-   * same tab can still answer, and taken while the Tiro-page check is in
-   * flight it enabled Clip on a page that is never clipped — and, once that
-   * check landed, left the collection panel and a clip naming two different
-   * articles. This session injects its own clipper only after the check, so
-   * its own answer is never the one turned away.
+   * `read` has begun: the tab is an ordinary page, and its publisher is known
+   * if it has one. Until then no clip result is taken, though a clipper an
+   * earlier popup session injected into this same tab can still answer.
+   *
+   * Taken while the Tiro-page check is in flight, it enabled Clip on a page
+   * that is never clipped — and, once that check landed, left the collection
+   * panel and a clip naming two different articles. Taken before the publisher
+   * was known, it was judged as a page without one, and enabled Clip over
+   * GitHub's rendering of a file whose own clip that would replace. This
+   * session injects its own clipper only after both, so its own answer is
+   * never the one turned away.
    */
-  let ordinary = false;
+  let reading = false;
 
   /**
    * Only this tab's, which is the whole reason the reader is made once there is
@@ -113,7 +117,7 @@ export function createPageReader(
    */
   chrome.runtime.onMessage.addListener((message: unknown, sender) => {
     if (sender.tab?.id !== tab.id || !isClipResult(message)) return;
-    if (!ordinary) return;
+    if (!reading) return;
     // A capture's clip goes to the capture that asked for it, and nowhere
     // else: it is the body on screen with pictures in, not a rival to it.
     if (message.requestId !== undefined) {
@@ -321,11 +325,9 @@ export function createPageReader(
   });
 
   return {
-    begin() {
-      ordinary = true;
-    },
     async read() {
       session.source = fetchableSource(tab.url, m);
+      reading = true;
       if (session.source === null) {
         await extract();
         return;
@@ -341,6 +343,8 @@ export function createPageReader(
       // Not granted: nothing is fetched. The tab is previewed as usual and the
       // offer sits beside it, so the permission is asked for by an explicit act.
       session.attempt.offered = true;
+      // `extract` repaints only when it has no body to keep on screen.
+      render();
       await extract();
     },
   };
