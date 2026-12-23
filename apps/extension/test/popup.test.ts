@@ -185,6 +185,27 @@ describe("whose clip result is taken", () => {
     expect(popup.shows("preview")).toBe(true);
   });
 
+  test("not one of another page, which leaves the one on screen", async () => {
+    const popup = await openPopup({ clip: null });
+    const other = pageClip({ url: "https://example.com/other", title: "No" });
+    await popup.receive({ payload: other });
+    expect(popup.shows("preview")).toBe(false);
+    // An answer about this page still counts, whichever came first.
+    await popup.receive({});
+    expect(popup.text("article-title")).toBe("A story");
+    await popup.receive({ payload: { ...other, markdownSource: true } });
+    expect(popup.text("article-title")).toBe("A story");
+    expect(popup.offers("clip")).toBe(true);
+  });
+
+  test("one of this page, whatever it did to its own address", async () => {
+    const popup = await openPopup({
+      url: "https://example.com/story/?utm_source=feed",
+      clip: pageClip({ url: "https://example.com/story#part-2" }),
+    });
+    expect(popup.offers("clip")).toBe(true);
+  });
+
   test("not one answering a capture this popup did not ask for", async () => {
     const popup = await openPopup({ clip: null });
     await popup.receive({ requestId: "someone-else" });
@@ -411,6 +432,24 @@ describe("a document read from its publisher", () => {
     });
   }
 
+  // The tab can go on to another page after the popup opened on it: a link
+  // followed a moment before, whose page had not come yet.
+  for (const [from, url] of [
+    ["the repository", "https://github.com/a/b"],
+    ["the file itself", RAW],
+  ] as const) {
+    test(`a tab that moved to the rendering from ${from} is not clipped`, async () => {
+      const popup = await openPopup({ url, clip: rendered });
+      expect(popup.shows("preview")).toBe(false);
+      expect(popup.text("message")).toBe(m.tabMoved);
+      expect(popup.offers("clip")).toBe(false);
+      await popup.force("clip");
+      await popup.advance(10_000);
+      expect(popup.text("message")).toBe(m.tabMoved);
+      expect(popup.github.requests).toEqual([]);
+    });
+  }
+
   test("asks within the click itself, and once", async () => {
     const popup = await openPopup({
       url: DOC,
@@ -510,6 +549,27 @@ describe("a document read from its publisher", () => {
       expect(popup.text("label")).toBe(m.labelSaved);
     });
   });
+
+  for (const order of [
+    ["v1", "v2"],
+    ["v2", "v1"],
+  ]) {
+    test(`only the arXiv revision in the tab is taken: ${order.join(", then ")}`, async () => {
+      const at = (v: string) => `https://arxiv.org/html/2404.19756${v}`;
+      const popup = await openPopup({ url: at("v2"), clip: null });
+      for (const v of order) {
+        await popup.receive({
+          payload: pageClip({ url: at(v), title: v, latexmlFullText: true }),
+        });
+      }
+      expect(popup.text("article-title")).toBe("v2");
+      await popup.press("clip");
+      const [saved] = [...popup.github.files().values()];
+      expect(parseArticle(saved ?? "").frontmatter.tiro.source_url).toBe(
+        at("v2"),
+      );
+    });
+  }
 
   test("declining leaves an arXiv abstract page clippable", async () => {
     const paper = "https://arxiv.org/abs/2404.19756";
@@ -806,7 +866,7 @@ describe("Save as site", () => {
     await popup.press("site-cancel");
     popup.tab.url = "https://example.com/elsewhere";
     await popup.press("site-offer");
-    expect(popup.text("site-status")).toBe(m.siteMoved);
+    expect(popup.text("site-status")).toBe(m.tabMoved);
     await popup.press("clip");
     expect(popup.text("label")).toBe(m.labelSaved);
   });
@@ -833,7 +893,7 @@ describe("Save as site", () => {
     const moved = await openPopup();
     moved.tab.url = "https://example.com/elsewhere";
     await moved.press("site-offer");
-    expect(moved.text("site-status")).toBe(m.siteMoved);
+    expect(moved.text("site-status")).toBe(m.tabMoved);
 
     const blank = await openPopup({ fail: { canvas: "blank" } });
     await blank.press("site-offer");

@@ -3,6 +3,7 @@ import { isSourceBody, prefersCandidate } from "../clip-candidate.ts";
 import { type FetchableSource, fetchableSource } from "../fetch-source.ts";
 import { setSnapshotRequest } from "../figure-scout.ts";
 import { type ClipPayload, isClipResult } from "../messages.ts";
+import { samePage } from "../site-commit.ts";
 import type { FigureCapture } from "./capture.ts";
 import { el } from "./elements.ts";
 import {
@@ -110,6 +111,25 @@ export function createPageReader(
   let reading = false;
 
   /**
+   * The body is of another page than the popup opened on: the tab went on
+   * before it was read — a link followed a moment earlier, a redirect.
+   *
+   * Everything the popup knows is of the first page: its publisher, when it
+   * was clipped, what Remove would remove. GitHub's rendering of a file, read
+   * by a popup opened on the page linking to it, had no publisher to wait for
+   * and could replace the file's own clip.
+   *
+   * The same article is not enough. A publisher rule files several addresses
+   * as one — a file's raw page and its rendering, every revision of a paper —
+   * and one's body must not pass for another's, so it has to have been read
+   * from the same address too.
+   */
+  function isElsewhere(url: string): boolean {
+    return !samePage(tab.url, url) || sourceUrlOf(tab.url) !== sourceUrlOf(url);
+  }
+  let moved = false;
+
+  /**
    * Only this tab's, which is the whole reason the reader is made once there is
    * a tab: a clipper injected by an earlier popup session in another tab
    * can still be extracting, and its result would otherwise drive this
@@ -122,6 +142,13 @@ export function createPageReader(
     // else: it is the body on screen with pictures in, not a rival to it.
     if (message.requestId !== undefined) {
       capture.answer(message);
+      return;
+    }
+    if (isElsewhere(message.payload.url)) {
+      // Not this page's answer, so nothing is settled by it: an earlier
+      // popup's clipper may have sent it, and this one's own is still to come.
+      moved = true;
+      if (session.body === null && !session.fetching) block(m.tabMoved);
       return;
     }
     session.tabResolved = true;
@@ -184,7 +211,7 @@ export function createPageReader(
       if (session.tabResolved) return;
       session.tabResolved = true;
       if (session.body === null) {
-        block(m.noClipResult);
+        block(moved ? m.tabMoved : m.noClipResult);
         return;
       }
       render();

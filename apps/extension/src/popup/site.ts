@@ -87,7 +87,7 @@ export function createSiteSaving(
     if (!taken.ok) {
       return {
         ok: false,
-        problem: taken.problem === "moved" ? m.siteMoved : m.siteShotFailed,
+        problem: taken.problem === "moved" ? m.tabMoved : m.siteShotFailed,
       };
     }
     try {
