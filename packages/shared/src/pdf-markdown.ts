@@ -288,14 +288,13 @@ function onLine(
 }
 
 /**
- * Runs into lines, in the order the document emits them.
+ * Runs into lines, taken in the order `inReadingOrder` gives: the document's
+ * own, except that a page found to have columns is read one column at a time.
  *
- * Deliberately *not* sorted by height. A PDF's content stream already carries
- * reading order — for a two-column paper it emits the left column top to
- * bottom and then the right — and sorting by `y` interleaves the two, which is
- * exactly what pdf.js's own `extractText` avoids by leaving the order alone.
- * Sorting produced "Left column first Right column first" on one line and made
- * the page read as nonsense.
+ * Deliberately *not* sorted by height. Sorting by `y` interleaves the columns
+ * of a two-column paper, which is exactly what pdf.js's own `extractText`
+ * avoids by leaving the order alone. It produced "Left column first Right
+ * column first" on one line and made the page read as nonsense.
  *
  * Only the runs *within* a line are ordered, by x, since a line's pieces can be
  * emitted out of order when the font changes mid-sentence.
