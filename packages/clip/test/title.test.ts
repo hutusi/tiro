@@ -6,7 +6,7 @@ import { chooseTitle, readTitleEvidence } from "../src/title.ts";
 
 /**
  * A scoped window rather than happy-dom's global registrator, for the reason
- * given in dom-prepare.test.ts: bun runs every test file in one process.
+ * given in helpers.ts: bun runs every test file in one process.
  */
 function pageFrom(head: string, body: string): Document {
   const window = new Window({ url: "https://news.example/2023/04/story/1/" });

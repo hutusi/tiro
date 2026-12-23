@@ -1,24 +1,21 @@
 import { Readability } from "@mozilla/readability";
 import { parseGitHubMarkdownUrl } from "@tiro/shared";
 import { articleLeadIn, readLeadEvidence } from "./article-lead.ts";
+import { placeAnchorsIn } from "./dom/anchors.ts";
 import {
-  type ClipOptions,
   type DroppedAsides,
   dropAppendedAsides,
-  excerptWithoutPlaceholders,
-  firstParagraphText,
-  foldFiguresIn,
-  hasLatexmlFullText,
-  keepMediaBoxesThroughCleanup,
-  placeAnchorsIn,
-  prepareForClipping,
-  readLatexmlMetadata,
-  restoreCodeLanguagesIn,
-  scriptFiguresIn,
-  VIDEO_EMBEDS,
-  videosAsPostersIn,
   watchChosenArticle,
-} from "./dom-prepare.ts";
+} from "./dom/asides.ts";
+import { restoreCodeLanguagesIn } from "./dom/code-languages.ts";
+import { firstParagraphText } from "./dom/excerpt.ts";
+import { foldFiguresIn } from "./dom/figures.ts";
+import { hasLatexmlFullText, readLatexmlMetadata } from "./dom/latexml.ts";
+import { keepMediaBoxesThroughCleanup } from "./dom/media-boxes.ts";
+import { excerptWithoutPlaceholders } from "./dom/placeholders.ts";
+import { scriptFiguresIn } from "./dom/script-figures.ts";
+import { VIDEO_EMBEDS, videosAsPostersIn } from "./dom/videos.ts";
+import { type ClipOptions, prepareForClipping } from "./dom-prepare.ts";
 import { clipHackerNewsItem, isHackerNewsItem } from "./hacker-news.ts";
 import { htmlToMarkdown } from "./markdown.ts";
 import { pageDescription } from "./page-claims.ts";

@@ -3,7 +3,7 @@ import { Window } from "happy-dom";
 import { clipPage } from "../src/clip-page.ts";
 import { pageDescription } from "../src/page-claims.ts";
 
-/** A scoped window, for the reason dom-prepare.test.ts gives. */
+/** A scoped window, for the reason helpers.ts gives. */
 function pageFrom(head: string, body: string): Document {
   const window = new Window({ url: "https://maps.example.org/roman-battles/" });
   window.document.head.innerHTML = head;

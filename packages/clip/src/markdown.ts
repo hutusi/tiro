@@ -4,12 +4,10 @@
 /// <reference path="./turndown-plugin-gfm.d.ts" />
 import { gfm } from "@joplin/turndown-plugin-gfm";
 import TurndownService from "turndown";
-import {
-  anchorReplacement,
-  MATH_ATTR,
-  mathTurndownRule,
-  pullQuoteTurndownRule,
-} from "./dom-prepare.ts";
+import { anchorReplacement } from "./dom/anchors.ts";
+import { MATH_ATTR } from "./dom/markers.ts";
+import { mathTurndownRule } from "./dom/math.ts";
+import { pullQuoteTurndownRule } from "./dom/pull-quotes.ts";
 
 export interface MarkdownResult {
   markdown: string;
@@ -36,7 +34,7 @@ export function escapeLiteralDollars(text: string): string {
   return text.replace(/\$/g, () => "\\$");
 }
 
-/** True when the HTML still contains formulas recovered by dom-prepare. */
+/** True when the HTML still contains formulas `normalizeMath` recovered. */
 export function containsMathMarker(html: string): boolean {
   return html.includes(`${MATH_ATTR}=`);
 }

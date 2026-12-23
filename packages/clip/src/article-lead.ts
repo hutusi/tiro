@@ -1,12 +1,11 @@
+import { followableUrl } from "./dom/helpers.ts";
 import {
   ASIDE_ATTR,
-  BYLINE,
   FIGURE_ATTR,
-  followableUrl,
   PULL_QUOTE_ATTR,
   RESCUED_ATTR,
-  UNLIKELY_ROLES,
-} from "./dom-prepare.ts";
+} from "./dom/markers.ts";
+import { BYLINE, UNLIKELY_ROLES } from "./dom/readability-rules.ts";
 import { srcsetUrlRanges } from "./html-urls.ts";
 import {
   articleJsonLd,

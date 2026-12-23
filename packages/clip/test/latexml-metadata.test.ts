@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import { clipPage } from "../src/clip-page.ts";
-import { hasLatexmlFullText, readLatexmlMetadata } from "../src/dom-prepare.ts";
+import { hasLatexmlFullText, readLatexmlMetadata } from "../src/dom/latexml.ts";
 
 /**
  * A scoped window rather than happy-dom's global registrator, for the reason
- * given in dom-prepare.test.ts: bun runs every test file in one process.
+ * given in helpers.ts: bun runs every test file in one process.
  */
 function docFrom(html: string): Document {
   const window = new Window();

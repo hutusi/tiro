@@ -8,7 +8,7 @@ import type { ClipOptions } from "../src/dom-prepare.ts";
 const PAGE = "https://magazine.example/archive/1875/01/old-times/537825/";
 
 /** The whole clip, as the extension runs it, on a page at `PAGE`. A scoped
- * window, as in dom-prepare.test.ts: bun runs every test file in one
+ * window, as in helpers.ts: bun runs every test file in one
  * process. */
 function clipOf(body: string, head = "", options: ClipOptions = {}) {
   const window = new Window({ url: PAGE });

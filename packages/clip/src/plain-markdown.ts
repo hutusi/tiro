@@ -8,7 +8,7 @@ import {
   plainText,
   splitBlocks,
 } from "@tiro/shared";
-import { truncateExcerpt } from "./dom-prepare.ts";
+import { truncateExcerpt } from "./dom/excerpt.ts";
 import { srcsetUrlRanges, urlAttributeRanges } from "./html-urls.ts";
 
 /**
