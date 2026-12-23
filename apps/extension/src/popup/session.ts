@@ -147,6 +147,12 @@ export interface Session {
   siteSavedAt: string | null;
 }
 
+/** The tab the popup opened on, as it was then. */
+export interface PageTab {
+  readonly id: number;
+  readonly url: string;
+}
+
 /** What every feature of the popup is given to work with. */
 export interface PopupContext {
   readonly config: TiroExtensionConfig;

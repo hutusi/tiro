@@ -14,29 +14,9 @@ import { commitClip, type Snapshot } from "../clip-commit.ts";
 import { reportClip } from "../clip-watch.ts";
 import { describeClipError } from "../errors.ts";
 import { type FetchableSource, fetchableSource } from "../fetch-source.ts";
-import {
-  type CaptureEffects,
-  type CaptureOutcome,
-  captureFigures,
-  cropAndEncode,
-  FRAME_OPTIONS,
-  pictureReport,
-  placedBody,
-} from "../figure-capture.ts";
-import {
-  beginCapture,
-  endCapture,
-  type FrameResult,
-  frameFigure,
-  setSnapshotRequest,
-} from "../figure-scout.ts";
+import { setSnapshotRequest } from "../figure-scout.ts";
 import { getLocale, type Locale, messages } from "../i18n.ts";
-import {
-  CLIP_PORT,
-  type ClipPayload,
-  type ClipResultMessage,
-  isClipResult,
-} from "../messages.ts";
+import { CLIP_PORT, type ClipPayload, isClipResult } from "../messages.ts";
 import {
   acceptDisclosure,
   isConfigComplete,
@@ -45,9 +25,9 @@ import {
   loadConfig,
   loadDisclosure,
   needsDisclosure,
-  saveCapturePictures,
 } from "../storage.ts";
 import { parseTiroPage, readTiroMarker, type TiroPage } from "../tiro-page.ts";
+import { createFigureCapture } from "./capture.ts";
 import { createCollections } from "./collections.ts";
 import { afterClipView, collectionsView } from "./collections-view.ts";
 import { el } from "./elements.ts";
@@ -147,18 +127,6 @@ async function main(): Promise<void> {
   const collections = createCollections(context, removal);
 
   if (configured) await collections.open();
-
-  /* ------------------------- pictures of drawn figures (ADR 0039, 0045) */
-
-  /** The pictures taken, by id — the name the payload gives them. */
-  const snapshotBytes = new Map<string, Uint8Array>();
-  /** The reader pressed Stop. */
-  let stopCapture = false;
-  /** The clip a capture is waiting for, by the request it sent. */
-  let pendingCapture: {
-    requestId: string;
-    resolve: (message: ClipResultMessage | null) => void;
-  } | null = null;
 
   /** The only place the DOM is written once the popup is running. */
   function render(): void {
@@ -262,6 +230,7 @@ async function main(): Promise<void> {
   }
   const tabId = tab.id;
   const tabUrl = tab.url;
+  const capture = createFigureCapture(context, { id: tabId, url: tabUrl });
   const site = createSiteSaving(context, tabId, removal, collections);
   const lead = createLeadRepair(context, removal, site);
 
@@ -288,9 +257,7 @@ async function main(): Promise<void> {
     // A capture's clip goes to the capture that asked for it, and nowhere
     // else: it is the body on screen with pictures in, not a rival to it.
     if (message.requestId !== undefined) {
-      if (pendingCapture?.requestId === message.requestId) {
-        pendingCapture.resolve(message);
-      }
+      capture.answer(message);
       return;
     }
     session.tabResolved = true;
@@ -588,15 +555,7 @@ async function main(): Promise<void> {
     // what this Clip commits, through the pictures it takes first.
     session.committing = true;
     session.phase = "clipping";
-    if (figures.length > 0) {
-      stopCapture = false;
-      session.capture = {
-        step: "capturing",
-        at: 1,
-        total: figures.length,
-        stopping: false,
-      };
-    }
+    if (figures.length > 0) capture.begin(figures.length);
     render();
     // Clip is gone from under the reader's focus; Stop is what they can press.
     if (session.capture !== null) el.captureStop.focus();
@@ -611,7 +570,7 @@ async function main(): Promise<void> {
       let inVault = false;
       try {
         const pictured =
-          figures.length === 0 ? body : await captureForClip(figures, body);
+          figures.length === 0 ? body : await capture.take(figures, body);
         session.capture = null;
         watch.stage("committing");
         await commitBody(pictured, () => {
@@ -659,7 +618,7 @@ async function main(): Promise<void> {
       // Every picture the body names, or no commit: a body naming a file
       // that was never written would publish a broken image.
       const snapshots: Snapshot[] = (payload.snapshots ?? []).map((id) => {
-        const bytes = snapshotBytes.get(id);
+        const bytes = capture.bytes(id);
         if (bytes === undefined) {
           throw new Error(`the picture ${id} the article shows was lost`);
         }
@@ -694,194 +653,6 @@ async function main(): Promise<void> {
       render();
     }
   }
-
-  /** The tab, as the capture loop needs it. Each call into the page is its
-   * own injection; one that fails — the tab navigated, closed — answers as a
-   * figure that is gone, and the loop moves on. */
-  function captureEffects(): CaptureEffects {
-    const inject = async <Args extends unknown[], Result>(
-      func: (...args: Args) => Result,
-      args: Args,
-    ): Promise<Awaited<Result> | undefined> => {
-      try {
-        const [injection] = await chrome.scripting.executeScript({
-          target: { tabId },
-          func,
-          args,
-        });
-        return injection?.result as Awaited<Result> | undefined;
-      } catch {
-        return undefined;
-      }
-    };
-    const gone: FrameResult = { ok: false, reason: "gone" };
-    const sleep = (ms: number) =>
-      new Promise<void>((resolve) => setTimeout(resolve, ms));
-    return {
-      begin: async () =>
-        (await inject(beginCapture, [FRAME_OPTIONS.watchdogMs])) != null,
-      frame: async (index) =>
-        (await inject(frameFigure, [index, { ...FRAME_OPTIONS }])) ?? gone,
-      measure: async (index) =>
-        (await inject(frameFigure, [
-          index,
-          { ...FRAME_OPTIONS, scroll: false, waitMs: 0, settleMs: 0 },
-        ])) ?? gone,
-      end: async () => {
-        await inject(endCapture, []);
-      },
-      captureTab: async () => {
-        // The visible tab of the window, whichever it is now — so a picture
-        // is taken only while it is still the one the popup opened on.
-        let current: chrome.tabs.Tab;
-        try {
-          current = await chrome.tabs.get(tabId);
-        } catch {
-          return null;
-        }
-        if (!current.active || current.url !== tabUrl) return null;
-        for (let attempt = 0; attempt < 2; attempt++) {
-          try {
-            return await chrome.tabs.captureVisibleTab(current.windowId, {
-              format: "png",
-            });
-          } catch {
-            // Most likely the per-second quota; one wait covers it.
-            if (attempt === 0) await sleep(1000);
-          }
-        }
-        return null;
-      },
-      encode: cropAndEncode,
-      sleep,
-      now: () => Date.now(),
-    };
-  }
-
-  /** Clip the tab again, with the pictures in place of the links. Null when
-   * the clip never comes back, or `placedBody` refuses it — from another page
-   * than the body on screen, or empty — and the original body then stands,
-   * with its links. */
-  async function reclipWithSnapshots(
-    body: PageBody,
-    figures: [number, string][],
-  ): Promise<ClipPayload | null> {
-    // Asked before injecting anything: a tab that has moved would only give
-    // back a clip of wherever it is now.
-    try {
-      const current = await chrome.tabs.get(tabId);
-      if (current.url !== tabUrl) return null;
-    } catch {
-      return null;
-    }
-    const requestId = crypto.randomUUID();
-    const arrived = new Promise<ClipResultMessage | null>((resolve) => {
-      pendingCapture = { requestId, resolve };
-      setTimeout(() => resolve(null), 10_000);
-    });
-    try {
-      await chrome.scripting.executeScript({
-        target: { tabId },
-        func: setSnapshotRequest,
-        args: [{ requestId, figures }],
-      });
-      await chrome.scripting.executeScript({
-        target: { tabId },
-        files: ["clipper.js"],
-      });
-    } catch {
-      pendingCapture = null;
-      return null;
-    }
-    const message = await arrived;
-    pendingCapture = null;
-    if (message === null) return null;
-    return placedBody(
-      { url: body.payload.url, documentId: body.documentId },
-      message,
-    );
-  }
-
-  /**
-   * Take the pictures of the body's drawn figures, and clip the tab again
-   * with them in, for the Clip under way (ADR 0045). Returns the body to
-   * commit: the one with the pictures in, or the one on screen — with links —
-   * when none could be put in.
-   *
-   * Never throws: a capture that fails costs the pictures, not the clip. Ends
-   * with `captured` set, which says what came of every figure and pins the
-   * body for a retry.
-   */
-  async function captureForClip(
-    figures: number[],
-    body: PageBody,
-  ): Promise<PageBody> {
-    let outcome: CaptureOutcome = {
-      snapshots: new Map(),
-      refused: new Map(figures.map((index) => [index, "error"])),
-      stopped: false,
-    };
-    let placed: ClipPayload | null = null;
-    try {
-      outcome = await captureFigures(figures, captureEffects(), {
-        onProgress: (at) => {
-          if (session.capture !== null)
-            session.capture = { ...session.capture, at };
-          render();
-        },
-        stopped: () => stopCapture,
-      });
-      if (outcome.snapshots.size > 0) {
-        if (session.capture !== null)
-          session.capture = { ...session.capture, step: "placing" };
-        render();
-        for (const { id, bytes } of outcome.snapshots.values()) {
-          snapshotBytes.set(id, bytes);
-        }
-        placed = await reclipWithSnapshots(
-          body,
-          [...outcome.snapshots].map(([index, { id }]) => [index, id]),
-        );
-      }
-    } catch (error) {
-      console.error("capturing the figures failed:", error);
-    }
-    session.captured = pictureReport(figures, outcome, placed);
-    // What the saved state shows them by: the very bytes the clip commits.
-    for (const { id } of session.captured.pictures) {
-      const bytes = snapshotBytes.get(id);
-      if (bytes === undefined || pictureUrls.has(id)) continue;
-      pictureUrls.set(
-        id,
-        URL.createObjectURL(
-          new Blob([bytes as Uint8Array<ArrayBuffer>], { type: "image/webp" }),
-        ),
-      );
-    }
-    if (placed === null) return body;
-    // In place of the body on screen, not offered against it: the same tab
-    // and the same clipper, with the pictures in.
-    session.body = { ...body, payload: placed };
-    return session.body;
-  }
-
-  el.captureStop.addEventListener("click", () => {
-    if (session.capture?.step !== "capturing" || session.capture.stopping)
-      return;
-    stopCapture = true;
-    session.capture = { ...session.capture, stopping: true };
-    render();
-  });
-
-  el.pictures.addEventListener("change", () => {
-    session.wantPictures = el.pictures.checked;
-    render();
-    // Remembered for the next clip, here and on the reader's other machines.
-    // A write that fails still leaves this clip as the box says.
-    saveCapturePictures(session.wantPictures).catch((error: unknown) => {
-      console.error("could not remember the pictures box:", error);
-    });
-  });
 
   /** Paint whichever mode the popup is in. After a clip that is both: the
    * clip's view, and the collections offered under it. */
