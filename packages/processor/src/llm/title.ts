@@ -15,7 +15,8 @@ import type { ChatFn, ChatMessage } from "./client.ts";
  */
 
 /**
- * The title rules, in the register of `batchSystemPrompt` in `translate.ts`.
+ * The title rules, in the register of `batchSystemPrompt` in
+ * `translate-protocol.ts`.
  *
  * The JSON key is `title_zh` rather than something built from `targetLang`
  * because the frontmatter field is: `translation.target` is a literal `"zh"` in

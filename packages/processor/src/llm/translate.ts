@@ -369,7 +369,8 @@ export async function translateBlocks(
   // terminal for this attempt, but neither is durable yet: the caller still has
   // to write zh.md and index.md, and a kill in that window would lose every
   // translated block while leaving the article pending — the exact loss the
-  // checkpoint exists to prevent. The caller drops it once index.md lands.
+  // checkpoint exists to prevent. The caller settles it once index.md lands:
+  // kept when the translation finished, dropped when it did not (ADR 0008).
   if (!alignment.ok) {
     log(
       `translation misaligned, refusing to write zh.md: ${alignment.errors.join("; ")}`,
