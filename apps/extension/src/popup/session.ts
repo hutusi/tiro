@@ -1,7 +1,9 @@
 import type { ClipCandidate } from "../clip-candidate.ts";
 import type { FetchableSource } from "../fetch-source.ts";
 import type { PictureReport } from "../figure-capture.ts";
+import type { Locale, Messages } from "../i18n.ts";
 import type { ClipPayload } from "../messages.ts";
+import type { TiroExtensionConfig } from "../storage.ts";
 import type { LeadState } from "./lead-view.ts";
 import type { RemovalState } from "./removal-view.ts";
 import type { SiteState } from "./site-view.ts";
@@ -143,6 +145,20 @@ export interface Session {
   /** This machine saved the page as a site before — the local record, like
    * `clippedAt` for an article. */
   siteSavedAt: string | null;
+}
+
+/** What every feature of the popup is given to work with. */
+export interface PopupContext {
+  readonly config: TiroExtensionConfig;
+  /** The vault as the reader knows it: `owner/repo`. */
+  readonly vaultName: string;
+  /** The site's address, from the manifest. */
+  readonly homepage: string | undefined;
+  readonly locale: Locale;
+  readonly m: Messages;
+  readonly session: Session;
+  /** Paint what the session now says. */
+  render(): void;
 }
 
 export function createSession(start: {

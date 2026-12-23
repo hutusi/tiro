@@ -4,13 +4,7 @@ import "@fontsource/spectral/latin-600.css";
 import "@fontsource/jetbrains-mono/latin-400.css";
 import "../ui/tokens.css";
 import "./popup.css";
-import {
-  collectionId,
-  parseMemberRef,
-  siteRef,
-  slugForUrl,
-  sourceUrlOf,
-} from "@tiro/shared";
+import { collectionId, siteRef, slugForUrl, sourceUrlOf } from "@tiro/shared";
 import {
   hasNothingToClip,
   isSourceBody,
@@ -21,7 +15,7 @@ import { reportClip } from "../clip-watch.ts";
 import { enqueue, type QueuedOp } from "../collection-queue.ts";
 import { readClipCollections } from "../collections-read.ts";
 import type { FlushReport } from "../collections-worker.ts";
-import { describeClipError, describeRemoveError } from "../errors.ts";
+import { describeClipError } from "../errors.ts";
 import { type FetchableSource, fetchableSource } from "../fetch-source.ts";
 import {
   type CaptureEffects,
@@ -50,7 +44,6 @@ import {
   isClipResult,
   POPUP_PORT,
 } from "../messages.ts";
-import { lookupArticle, removeArticle } from "../remove-article.ts";
 import { restoreLead } from "../restore-lead.ts";
 import {
   commitSite,
@@ -61,7 +54,6 @@ import {
 import {
   acceptDisclosure,
   type FlushStatus,
-  forgetClip,
   isConfigComplete,
   lastClippedAt,
   loadCapturePictures,
@@ -91,8 +83,13 @@ import {
   pictureUrls,
 } from "./paint.ts";
 import { createToggleChannel, type ToggleOp } from "./recorder.ts";
-import type { RemovalState } from "./removal-view.ts";
-import { createSession, freshAttempt, type PageBody } from "./session.ts";
+import { createRemoval } from "./removal.ts";
+import {
+  createSession,
+  freshAttempt,
+  type PageBody,
+  type PopupContext,
+} from "./session.ts";
 import { siteUrl } from "./site-view.ts";
 import { figuresOffer, popupState } from "./state.ts";
 import { articleUrl, popupView, vaultFileUrl } from "./view.ts";
@@ -167,6 +164,16 @@ async function main(): Promise<void> {
     settingsFirst: m.settingsFirst,
   });
   const homepage = chrome.runtime.getManifest().homepage_url;
+  const context: PopupContext = {
+    config,
+    vaultName: `${config.owner}/${config.repo}`,
+    homepage,
+    locale,
+    m,
+    session,
+    render,
+  };
+  const removal = createRemoval(context, repaint);
 
   /* ---------------------------------------------- collections (ADR 0029) */
 
@@ -197,17 +204,6 @@ async function main(): Promise<void> {
   /** The last Save now could not reach the worker at all. */
   let saveUnreachable = false;
 
-  /* ------------------------------------------- remove from Tiro (ADR 0036) */
-
-  /** The article Remove would act on — this tab's, if this machine clipped
-   * it, or the Tiro page's — and where that removal has got to. Null while
-   * there is none to offer. */
-  let removeSlug: string | null = null;
-  /** The article's title as the vault has it, for the commit message. */
-  let removeTitle: string | null = null;
-  /** The slug this popup just clipped. GitHub's read side can trail its write
-   * by a moment, so "not there" right after a clip is not yet an answer. */
-  let clippedSlug: string | null = null;
   /** The picture taken for it, and the page it is a picture of — kept across
    * a failed save, so a retry commits the same one rather than taking another.
    * One value, so nothing of it can be replaced alone: the save takes its
@@ -228,38 +224,6 @@ async function main(): Promise<void> {
       session.site !== null &&
       session.site.step !== "offered" &&
       !(session.site.step === "failed" && siteTaken === null)
-    );
-  }
-
-  /** `slug` is the document as the vault names it — `sites/<slug>` for a
-   * saved site (ADR 0055) — which is also what the removal says it is. */
-  function offerRemoval(slug: string): void {
-    removeSlug = slug;
-    removeTitle = null;
-    session.removal = {
-      step: "offered",
-      vault: `${config.owner}/${config.repo}`,
-      title: null,
-      problem: null,
-      kind: parseMemberRef(slug).kind,
-    };
-  }
-
-  /** Move the removal on. A no-op once there is none — the popup never
-   * invents one mid-flight. */
-  function updateRemoval(patch: Partial<RemovalState>): void {
-    if (session.removal !== null)
-      session.removal = { ...session.removal, ...patch };
-  }
-
-  /** Checking, confirming, removing, or done: nothing else may act on the
-   * article meanwhile — a toggle would race the commit, a clip would re-add
-   * what is being removed. */
-  function removalHolds(): boolean {
-    return (
-      session.removal !== null &&
-      session.removal.step !== "offered" &&
-      session.removal.step !== "failed"
     );
   }
 
@@ -331,7 +295,7 @@ async function main(): Promise<void> {
 
   async function toggle(op: ToggleOp): Promise<void> {
     const page = collectionPage();
-    if (page === null || removalHolds()) return;
+    if (page === null || removal.holds()) return;
     const entry = {
       op,
       published: page.member.includes(op.collection),
@@ -816,7 +780,7 @@ async function main(): Promise<void> {
 
   function enterCollections(page: TiroPage): void {
     tiroPage = page;
-    if (page.kind === "article") offerRemoval(page.slug);
+    if (page.kind === "article") removal.offer(page.slug);
     el.label.textContent = m.labelTiroPage;
     el.label.dataset.tone = "neutral";
     // A Tiro page is never clipped, whoever runs the site: it is a rendering of
@@ -846,7 +810,7 @@ async function main(): Promise<void> {
       const slug = await slugForUrl(tabUrl);
       session.clippedAt = await lastClippedAt(config, slug);
       if (session.clippedAt !== null) {
-        offerRemoval(slug);
+        removal.offer(slug);
         session.lead = {
           step: "offered",
           vault: `${config.owner}/${config.repo}`,
@@ -904,7 +868,7 @@ async function main(): Promise<void> {
     if (
       body === null ||
       session.committing ||
-      removalHolds() ||
+      removal.holds() ||
       siteHolds() ||
       hasNothingToClip(body.payload)
     ) {
@@ -1013,8 +977,7 @@ async function main(): Promise<void> {
         },
       };
       session.phase = "saved";
-      clippedSlug = file.slug;
-      offerRemoval(file.slug);
+      removal.offerSaved(file.slug);
       render();
       try {
         await recordClip(config, file.slug, nowIso);
@@ -1272,61 +1235,6 @@ async function main(): Promise<void> {
     if (afterClip !== null) paintCollections();
   }
 
-  /** Where a removal ends with the article not in the vault — removed now, or
-   * already gone. This machine stops calling it clipped either way. */
-  async function forgetRemoved(slug: string): Promise<void> {
-    // A site's record is its own (ADR 0055): removing it says nothing about
-    // the article of the same page.
-    if (parseMemberRef(slug).kind === "site") {
-      session.siteSavedAt = null;
-    } else {
-      session.clippedAt = null;
-      session.previousLinks = null;
-    }
-    try {
-      await forgetClip(config, slug);
-    } catch {
-      // The vault is what matters and it is settled; a stale hint costs a
-      // "not in your vault" the next time Remove is pressed here.
-    }
-  }
-
-  el.removeOffer.addEventListener("click", () => {
-    const slug = removeSlug;
-    if (slug === null || session.removal === null || removalHolds()) return;
-    void (async () => {
-      updateRemoval({ step: "checking", problem: null });
-      repaint();
-      try {
-        // Asked of the vault, not of the page: the slug is untrusted, and the
-        // confirmation must name what would really be deleted.
-        const found = await lookupArticle(config, slug);
-        if (found === null && clippedSlug === slug) {
-          updateRemoval({ step: "failed", problem: m.removeNotYetVisible });
-        } else if (found === null) {
-          updateRemoval({ step: "gone" });
-          await forgetRemoved(slug);
-        } else {
-          removeTitle = found.title;
-          updateRemoval({
-            step: "confirming",
-            title:
-              locale === "zh" ? (found.titleZh ?? found.title) : found.title,
-          });
-        }
-      } catch (error) {
-        console.error("remove lookup failed:", error);
-        updateRemoval({
-          step: "failed",
-          problem: describeRemoveError(error, m),
-        });
-      }
-      repaint();
-      // The safe answer is the one under the keyboard.
-      if (session.removal?.step === "confirming") el.removeCancel.focus();
-    })();
-  });
-
   el.leadOffer.addEventListener("click", () => {
     const payload = session.body?.payload ?? null;
     const lead = payload?.lead ?? "";
@@ -1336,7 +1244,7 @@ async function main(): Promise<void> {
       session.lead === null ||
       session.lead.step === "adding" ||
       session.committing ||
-      removalHolds() ||
+      removal.holds() ||
       siteHolds()
     ) {
       return;
@@ -1443,7 +1351,7 @@ async function main(): Promise<void> {
       siteHolds() ||
       body === null ||
       session.committing ||
-      removalHolds()
+      removal.holds()
     ) {
       return;
     }
@@ -1570,8 +1478,7 @@ async function main(): Promise<void> {
         };
         session.siteSavedAt = nowIso;
         // Remove, and the collections, act on the site from here.
-        clippedSlug = ref;
-        offerRemoval(ref);
+        removal.offerSaved(ref);
         render();
         try {
           await recordClip(config, ref, nowIso);
@@ -1590,47 +1497,6 @@ async function main(): Promise<void> {
       } finally {
         if (!inVault) watch.failed();
       }
-    })();
-  });
-
-  function cancelRemoval(): void {
-    if (session.removal?.step !== "confirming") return;
-    updateRemoval({ step: "offered", title: null });
-    repaint();
-    el.removeOffer.focus();
-  }
-  el.removeCancel.addEventListener("click", cancelRemoval);
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && session.removal?.step === "confirming") {
-      event.preventDefault();
-      cancelRemoval();
-    }
-  });
-
-  el.removeConfirmButton.addEventListener("click", () => {
-    const slug = removeSlug;
-    if (slug === null || session.removal?.step !== "confirming") return;
-    void (async () => {
-      updateRemoval({ step: "removing" });
-      repaint();
-      try {
-        const outcome = await removeArticle(
-          config,
-          slug,
-          removeTitle === null ? {} : { title: removeTitle },
-        );
-        updateRemoval({
-          step: outcome.kind === "removed" ? "removed" : "gone",
-        });
-        await forgetRemoved(slug);
-      } catch (error) {
-        console.error("remove failed:", error);
-        updateRemoval({
-          step: "failed",
-          problem: describeRemoveError(error, m),
-        });
-      }
-      repaint();
     })();
   });
 
