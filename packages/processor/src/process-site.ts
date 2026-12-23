@@ -1,13 +1,11 @@
 /** One saved site, from its screenshot and text to an introduction. */
 
 import { previewFile, stringifySite } from "@tiro/shared";
-import { modelFor } from "@tiro/shared/config";
 import type { DiscoveredSite } from "./discover.ts";
 import { reconcileQuietly } from "./housekeeping.ts";
 import { detectLang } from "./language.ts";
-import { summarize } from "./llm/summarize.ts";
 import { PROCESSOR_VERSION, type RunContext } from "./run-context.ts";
-import { keepBetterSummary, keepExistingTerms } from "./summary-policy.ts";
+import { summarizeDocument } from "./summary-policy.ts";
 
 /**
  * Introduce a saved site: one call to the model, then the write (ADR 0055).
@@ -33,7 +31,7 @@ export async function processSite(
   site: DiscoveredSite,
   run: RunContext,
 ): Promise<void> {
-  const { config, now, tagging, report, log } = run;
+  const { config, now, report, log } = run;
   const { frontmatter, body } = site.parsed;
   log(`processing ${site.ref}`);
 
@@ -43,39 +41,20 @@ export async function processSite(
       [frontmatter.title, frontmatter.description ?? "", body].join("\n\n"),
       config.translation.cjk_threshold,
     );
-  const summary = await summarize({
-    chat: run.chat,
-    model: modelFor(config, "summary"),
-    categories: config.categories,
-    title: frontmatter.title,
-    body,
-    targetLang: config.translation.target,
-    bilingual: lang !== config.translation.target,
-    cjkThreshold: config.translation.cjk_threshold,
-    tagAliases: tagging.aliases,
-    vocabulary: tagging.vocabulary,
-    currentTags: frontmatter.tags ?? [],
-    maxBodyChars: SITE_TEXT_CHARS,
-    site: {
-      url: frontmatter.url,
-      ...(frontmatter.description !== undefined
-        ? { description: frontmatter.description }
-        : {}),
-      ...(frontmatter.note !== undefined ? { note: frontmatter.note } : {}),
+  const chosen = await summarizeDocument(
+    { ref: site.ref, frontmatter, body, lang },
+    run,
+    {
+      maxBodyChars: SITE_TEXT_CHARS,
+      site: {
+        url: frontmatter.url,
+        ...(frontmatter.description !== undefined
+          ? { description: frontmatter.description }
+          : {}),
+        ...(frontmatter.note !== undefined ? { note: frontmatter.note } : {}),
+      },
     },
-    log,
-  });
-  const chosen = summary.failed
-    ? keepExistingTerms(
-        keepBetterSummary(summary, frontmatter, log),
-        frontmatter,
-        run,
-      )
-    : summary;
-  if (chosen.failed) {
-    report.summaryFailed.push(site.ref);
-    log(`summary marked for review: ${site.ref}`);
-  }
+  );
   // Stripped and re-added, as the article's write does: a translated title
   // this reply did not offer would sit under a title it may not belong to.
   const { title_zh: _staleTitleZh, ...previous } = frontmatter;

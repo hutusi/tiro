@@ -1,12 +1,77 @@
 /**
- * When a document keeps the summary, tags and titles it already has, instead
- * of what this run produced for it.
+ * A document's summary, category, tags and translated title: what the model
+ * says, and when the ones the document already has are kept instead.
  */
 
 import { TAG_LIMIT } from "@tiro/shared";
-import { type SummaryResult, summaryIsFinished } from "./llm/summarize.ts";
+import { modelFor } from "@tiro/shared/config";
+import {
+  type SummarizeOptions,
+  type SummaryResult,
+  summarize,
+  summaryIsFinished,
+} from "./llm/summarize.ts";
 import type { RunContext } from "./run-context.ts";
 import { respell } from "./tag-policy.ts";
+
+/**
+ * Summarize an article, or introduce a site, without letting a failed attempt
+ * replace what it already had. One chain for both, so the two kinds of
+ * document cannot come to differ on what a failure is allowed to overwrite.
+ */
+export async function summarizeDocument(
+  document: {
+    /** How the run reports it: an article's slug, or `sites/<slug>`. */
+    ref: string;
+    frontmatter: {
+      title: string;
+      summary?: string;
+      summary_orig?: string;
+      title_zh?: string;
+      category?: string;
+      tags?: string[];
+    };
+    body: string;
+    lang: string;
+  },
+  run: RunContext,
+  /** What only a saved site passes (ADR 0055). */
+  extra: Pick<SummarizeOptions, "site" | "maxBodyChars"> = {},
+): Promise<SummaryResult> {
+  const { ref, frontmatter, body, lang } = document;
+  const { config, tagging, report, log } = run;
+  const produced = await summarize({
+    chat: run.chat,
+    model: modelFor(config, "summary"),
+    categories: config.categories,
+    title: frontmatter.title,
+    body,
+    targetLang: config.translation.target,
+    // The same condition an article is translated on: one already in the
+    // target language has no title to translate and no second language to
+    // summarize itself in.
+    bilingual: lang !== config.translation.target,
+    cjkThreshold: config.translation.cjk_threshold,
+    tagAliases: tagging.aliases,
+    vocabulary: tagging.vocabulary,
+    currentTags: frontmatter.tags ?? [],
+    ...extra,
+    log,
+  });
+  if (!produced.failed) return produced;
+
+  const chosen = keepExistingTerms(
+    keepBetterSummary(produced, frontmatter, log),
+    frontmatter,
+    run,
+  );
+  report.summaryFailed.push(ref);
+  // Deliberately says only *that* the summary needs a look, not why:
+  // `summarize` has already logged the reason, and it is not always the
+  // excerpt fallback — a summary cut on every attempt is kept and marked.
+  log(`summary marked for review: ${ref}`);
+  return chosen;
+}
 
 /**
  * A failed summarization must not overwrite a better summary the article
@@ -52,7 +117,7 @@ import { respell } from "./tag-policy.ts";
  * `summary_failed` stays set either way. The article still needs a human look,
  * and the log line below is what tells this route from the other two.
  */
-export function keepBetterSummary(
+function keepBetterSummary(
   produced: SummaryResult,
   frontmatter: { summary?: string; summary_orig?: string; title_zh?: string },
   log: (line: string) => void,
@@ -136,7 +201,7 @@ export function keptSummary(
  * The category is kept only while it is still in the taxonomy, so a stale one
  * cannot outlive a change to `tiro.yml`.
  */
-export function keepExistingTerms(
+function keepExistingTerms(
   produced: SummaryResult,
   frontmatter: { category?: string; tags?: string[] },
   { config, tagging, log }: RunContext,

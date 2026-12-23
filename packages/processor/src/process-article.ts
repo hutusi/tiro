@@ -23,24 +23,19 @@ import {
   type TranslationCache,
 } from "./llm/cache.ts";
 import { adoptExactEntries, liveKeys } from "./llm/checkpoint-key.ts";
-import { summarize } from "./llm/summarize.ts";
 import { translateBlocks } from "./llm/translate.ts";
 import { settleRefusal } from "./markers.ts";
 import { isPlaceholderTitle } from "./pdf.ts";
 import { pdfBody } from "./pdf-body.ts";
 import { isSettled } from "./refusal.ts";
 import { PROCESSOR_VERSION, type RunContext } from "./run-context.ts";
-import {
-  keepBetterSummary,
-  keepExistingTerms,
-  keptSummary,
-} from "./summary-policy.ts";
+import { keptSummary, summarizeDocument } from "./summary-policy.ts";
 
 export async function processArticle(
   article: DiscoveredArticle,
   run: RunContext,
 ): Promise<void> {
-  const { config, now, deadline, force, tagging, report, log } = run;
+  const { config, now, deadline, force, report, log } = run;
   // Rebound when a saved link's page is fetched below: its title, excerpt and
   // source URL are the page's, and everything after — the summary's prompt,
   // the final write — has to see them (ADR 0034).
@@ -132,46 +127,18 @@ export async function processArticle(
   const body = imageResult.body;
   const blocks = splitBlocks(body);
 
-  const { aliases, vocabulary } = tagging;
   const kept = keptSummary(frontmatter, force);
   if (kept !== null) {
     log(
       `${article.slug}: refresh: translation — keeping its summary, tags and titles`,
     );
   }
-  const summary =
+  const chosen =
     kept ??
-    (await summarize({
-      chat: run.chat,
-      model: modelFor(config, "summary"),
-      categories: config.categories,
-      title: frontmatter.title,
-      body,
-      targetLang: config.translation.target,
-      // The same condition the translation branch below runs on: an article
-      // already in the target language has no title to translate and no second
-      // language to summarize itself in.
-      bilingual: lang !== config.translation.target,
-      cjkThreshold: config.translation.cjk_threshold,
-      tagAliases: aliases,
-      vocabulary,
-      currentTags: frontmatter.tags ?? [],
-      log,
-    }));
-  const chosen = summary.failed
-    ? keepExistingTerms(
-        keepBetterSummary(summary, frontmatter, log),
-        frontmatter,
-        run,
-      )
-    : summary;
-  if (chosen.failed) {
-    report.summaryFailed.push(article.slug);
-    // Deliberately says only *that* the summary needs a look, not why:
-    // `summarize` has already logged the reason, and it is not always the
-    // excerpt fallback — a summary cut on every attempt is kept and marked.
-    log(`summary marked for review: ${article.slug}`);
-  }
+    (await summarizeDocument(
+      { ref: article.slug, frontmatter, body, lang },
+      run,
+    ));
 
   let translationFailed = false;
   // Every path that does not write a fresh zh.md must remove any older one.
