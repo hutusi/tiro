@@ -277,9 +277,9 @@ if [ "$skip" = false ]; then
     stop=""
     if [ -n "$limit" ]; then
       if command -v timeout >/dev/null 2>&1; then
-        stop=timeout
+        stop="timeout"
       elif command -v gtimeout >/dev/null 2>&1; then
-        stop=gtimeout
+        stop="gtimeout"
       else
         echo "::warning::No timeout here: the processor runs without a backstop"
       fi
