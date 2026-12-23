@@ -14,6 +14,17 @@ numbers carry on unbroken.
 
 ## [Unreleased]
 
+### Fixed
+
+- **What you type while the search page is still arriving is kept.** On a slow
+  connection the box is there before the page's script is. Anything typed in
+  between was not searched for until the next key, and on a page opened with a
+  query in its address it was replaced by that query.
+- **A search whose results fail to load no longer shows the last search's.**
+  The page put the new query's count and the retry button over the articles
+  found for the query before it. It now shows the count and the retry alone;
+  when a later page of the same search fails, what is listed stays.
+
 ## [0.20.1] - 2026-12-23
 
 ### Fixed
