@@ -14,6 +14,8 @@ numbers carry on unbroken.
 
 ## [Unreleased]
 
+## [0.20.1] - 2026-12-23
+
 ### Fixed
 
 - **Reopening the popup can no longer offer GitHub's rendering of a file as
@@ -31,6 +33,10 @@ numbers carry on unbroken.
   of a file over the file. It now says the tab has moved, and to reopen Tiro.
   A page that only tidies its own address (a `#section`, a tracking
   parameter) still clips as before.
+- **A `sites/` folder that cannot be read stops the run with an error.** The
+  processor took any trouble listing it to mean there were no saved sites, so
+  they stayed pending with nothing in the log. Only a missing folder means
+  that now, as it always has for a vault that saves none.
 
 ## [0.20.0] - 2026-12-13
 
@@ -1672,7 +1678,8 @@ verified end to end with real articles in both languages.
 - CI and deploy workflows run with read-only tokens and without persisted
   git credentials.
 
-[Unreleased]: https://github.com/hutusi/tiro/compare/v0.20.0...HEAD
+[Unreleased]: https://github.com/hutusi/tiro/compare/v0.20.1...HEAD
+[0.20.1]: https://github.com/hutusi/tiro/compare/v0.20.0...v0.20.1
 [0.20.0]: https://github.com/hutusi/tiro/compare/v0.19.3...v0.20.0
 [0.19.3]: https://github.com/hutusi/tiro/compare/v0.19.2...v0.19.3
 [0.19.2]: https://github.com/hutusi/tiro/compare/v0.19.1...v0.19.2
