@@ -268,7 +268,10 @@ export function installSearch(
     try {
       data = await Promise.all(slice.map((r) => r.data()));
     } catch {
-      if (id === request) offerRetry(id);
+      if (id !== request) return;
+      // Whatever is listed when a first page fails answers the query before.
+      if (from === 0) list.replaceChildren();
+      offerRetry(id);
       return;
     }
     more.disabled = false;

@@ -456,6 +456,20 @@ describe("when something fails to load", () => {
     expect(page.went).toHaveLength(1);
   });
 
+  test("a failed first page takes away the last query's results", async () => {
+    const page = openSearch();
+    await page.type("a");
+    await page.last().answer({ results: loaded(3, "old") });
+    await page.type("ab");
+    const body = held(result("new"));
+    await page.last().answer({ results: [body] });
+    body.fail();
+    await settle();
+    expect(page.titles()).toEqual([]);
+    expect(page.at("search-count").textContent).toBe("1 篇结果");
+    expect(page.more.textContent).toBe(LABELS.retry);
+  });
+
   test("a failed later page keeps what was already listed", async () => {
     const page = openSearch();
     await page.type("a");
