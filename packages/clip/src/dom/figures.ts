@@ -146,8 +146,8 @@ function pictureOf(image: Element, figure: Element): Element | null {
 /**
  * Fold every figure in already-extracted article HTML.
  *
- * Runs **after** Readability, unlike everything else in this file, and that is
- * the whole point. Readability decides what to keep by reading attributes —
+ * Runs **after** Readability, unlike the passes in `dom-prepare.ts`, and that
+ * is the whole point. Readability decides what to keep by reading attributes —
  * `hidden`, `aria-hidden`, inline `display: none`, and the class and id names
  * it scores against — and folding replaces the elements carrying them. Done
  * first, `<figure hidden>` became a plain `<p>` and Readability then published
@@ -155,7 +155,7 @@ function pictureOf(image: Element, figure: Element): Element | null {
  * figure's link did the same. Verified end to end, both ways round.
  *
  * Guarding those attributes instead would mean re-deriving Readability's
- * selection rules here, which this file already knows better than to attempt:
+ * selection rules here, which has gone wrong wherever it was attempted:
  * `unhideGuessedHeaderTables` exists only because one of those rules is a
  * regex over class names. Running afterwards means no fold can change what was
  * selected, whatever attributes it drops.

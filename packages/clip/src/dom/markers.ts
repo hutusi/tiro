@@ -4,7 +4,7 @@
  * has to agree on. A marker only one module writes and reads stays there.
  */
 
-/** Marks a recovered formula for the Turndown rule in clipper.ts. */
+/** Marks a recovered formula for `mathTurndownRule`. */
 export const MATH_ATTR = "data-tiro-math";
 
 /**
@@ -13,13 +13,13 @@ export const MATH_ATTR = "data-tiro-math";
  * The second marker on the `MATH_ATTR` contract, and it exists for a narrower
  * reason: `_cleanClasses` removes the `class` attribute from every element
  * Readability returns, and Turndown reads a fence's language *only* from
- * `language-*` on the `<code>`. So the language this file works out is erased
- * between the two, and every one of the vault's 50 fences is bare — the whole
- * of `recoverCodeBlocks`' language handling, and the ten tests covering it, has
- * been dead on the shipping path since it was written, because those tests go
- * straight from `prepareForClipping` to `htmlToMarkdown` and never run
- * Readability. A `data-*` attribute survives untouched, so the language rides
- * one across and `restoreCodeLanguagesIn` puts the class back afterwards.
+ * `language-*` on the `<code>`. So the language `recoverCodeBlocks` works out
+ * was erased between the two, and every one of the vault's 50 fences was bare:
+ * its whole language handling, and the ten tests covering it, had been dead on
+ * the shipping path since they were written, because those tests went straight
+ * from `prepareForClipping` to `htmlToMarkdown` and never ran Readability. A
+ * `data-*` attribute survives untouched, so the language rides one across and
+ * `restoreCodeLanguagesIn` puts the class back afterwards.
  */
 export const CODE_LANG_ATTR = "data-tiro-lang";
 

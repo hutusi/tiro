@@ -1,4 +1,4 @@
-/** Keeping the targets of in-document links, footnotes among them (ADR 0024). */
+/** Keeping the targets of in-document links and footnotes (ADR 0024). */
 
 import { CAPTION_INLINE } from "./helpers.ts";
 import { ANCHOR_ATTR, ANCHOR_ID } from "./markers.ts";
@@ -130,7 +130,7 @@ export function restoreFootnoteRefs(doc: Document): void {
   for (const backref of Array.from(doc.querySelectorAll("li[id] a[href]"))) {
     const href = backref.getAttribute("href") ?? "";
     // The same reading `referencedFragments` makes, for the same reasons: a
-    // bare "#" addresses the top of the page, and `ANCHOR_ID` is what this file
+    // bare "#" addresses the top of the page, and `ANCHOR_ID` is what a clip
     // is willing to write into a public article.
     if (!href.startsWith("#") || href.length < 2) continue;
     // The page must say this *link* is a backref — see the comment above. The
@@ -189,8 +189,8 @@ export function restoreFootnoteRefs(doc: Document): void {
  * noise in the vault to no end.
  */
 export function markInDocumentAnchors(doc: Document): void {
-  // Page-authored markers go first. Every marker pass in this file does this,
-  // and it matters more here than for the others: this one's *value* is written
+  // Page-authored markers go first. Every marker pass does this, and it
+  // matters more here than for the others: this one's *value* is written
   // into an attribute that reaches a public page.
   for (const stale of Array.from(doc.querySelectorAll(`[${ANCHOR_ATTR}]`))) {
     stale.removeAttribute(ANCHOR_ATTR);
@@ -440,8 +440,8 @@ function isPictureLike(element: Element): boolean {
  * A `<span>` rather than an `<a>`, for three reasons in descending weight: an
  * `<a>` nested inside another `<a>` is a shape that really occurs and markdown
  * cannot express it; `<a>` would inherit the prose link styling on an element
- * that shows nothing; and `marker()` above already builds a
- * `<span data-tiro-*>` for math, so this is the established shape.
+ * that shows nothing; and `marker()` in `math.ts` already builds a
+ * `<span data-tiro-*>` for a formula, so this is the established shape.
  *
  * Reached through Turndown's `blankReplacement` rather than as a rule, which is
  * not a preference: `rules.forNode` short-circuits to the blank rule *before*

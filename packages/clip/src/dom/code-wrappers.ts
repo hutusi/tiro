@@ -29,8 +29,8 @@ import { hidesElement, NEGATIVE_EXCEPT_MEDIA } from "./readability-rules.ts";
  * Removing two proven-false class tokens needs no such permission. Readability
  * still reads the element and every other class on it, and still applies
  * `_removeUnlikelyCandidates`, `_isValidByline`, `UNLIKELY_ROLES` and
- * `_isProbablyVisible` — none of which this file now has to know about. The
- * warning written above `carriesMoreThanLayout`, that enumerating Readability's
+ * `_isProbablyVisible` — none of which this pass now has to know about. The
+ * warning written on `carriesMoreThanLayout`, that enumerating Readability's
  * verdicts "was tried and failed three times running", applies to this pass
  * too; this is what not enumerating them looks like.
  *

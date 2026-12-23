@@ -121,12 +121,12 @@ function unwrapChromaTables(doc: Document): void {
  * Copy every fence's language onto `CODE_LANG_ATTR`, so extraction cannot erase
  * it.
  *
- * A separate pass over the finished DOM rather than a line inside the loop
- * above, and that is what makes it complete: `recoverCodeBlocks` returns early
- * for a `<code>` that already declares `language-*`, which is the *common*
- * case — a page that marks its code up correctly — and a marker written only on
- * the recovery branch would leave exactly those pages bare. Reading the final
- * class state covers both branches with one rule.
+ * A separate pass over the finished DOM rather than a line inside
+ * `recoverCodeBlocks`, and that is what makes it complete: that loop returns
+ * early for a `<code>` that already declares `language-*`, which is the
+ * *common* case — a page that marks its code up correctly — and a marker
+ * written only on the recovery branch would leave exactly those pages bare.
+ * Reading the final class state covers both branches with one rule.
  *
  * Read with Turndown's own regex from the node Turndown reads, so the marker is
  * a copy of the value that would have been used rather than a second opinion
@@ -163,7 +163,7 @@ function markCodeLanguages(doc: Document): void {
  * arithmetic and keep it in step with the library forever.
  *
  * The marker is always removed, so the raw-body fallback — where the class was
- * never stripped and is found still in place below — does not carry a stray
+ * never stripped and is found still in place here — does not carry a stray
  * attribute into the markdown either.
  */
 export function restoreCodeLanguagesIn(html: string, doc: Document): string {
@@ -384,7 +384,8 @@ export function recoverCodeBlocks(doc: Document): void {
         pre.parentElement?.parentElement ?? null,
         CONTAINER_LANG_PATTERNS,
       ) ??
-      // Last: text the page wrote for a human, not markup. See above.
+      // Last: text the page wrote for a human, not markup. See
+      // `languageFromChrome`.
       languageFromChrome(pre);
     if (language === null) continue;
     const classes = (code.getAttribute("class") ?? "").trim();

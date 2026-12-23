@@ -43,7 +43,7 @@ const READABILITY_VIDEOS =
 const PUBLISHER_PLAYERS = /\/\/(www\.)?theatlantic\.com\/video\/iframe\/\d+/i;
 
 /**
- * Every player a clip keeps: Readability's own and the publishers' above.
+ * Every player a clip keeps: Readability's own and `PUBLISHER_PLAYERS`.
  *
  * Handed to Readability as its `allowedVideoRegex` (`clipPage`), so the two
  * can never disagree about what an embed is: `videosAsPostersIn` converts

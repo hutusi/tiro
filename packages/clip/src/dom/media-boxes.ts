@@ -315,11 +315,11 @@ export function markHiddenMediaBoxes(doc: Document): void {
  * clipped article lost all three of its images and a `<figcaption>` this way,
  * and published as if the page had never had a picture in it.
  *
- * The same shape as `unhideGuessedHeaderTables` below: Readability judging
+ * The same shape as `unhideGuessedHeaderTables`: Readability judging
  * content by a regex over class names, and a class name colliding with it by
  * accident. The remedy is the same too — hand it a DOM it judges correctly
- * rather than re-deriving its rules here, which this file knows better than to
- * attempt.
+ * rather than re-deriving its rules here (`carriesMoreThanLayout` says how that
+ * went).
  *
  * Unwrapping rather than only stripping the class, because the wrapper costs a
  * second thing. Readability rewrites a phrasing-only `<div>` into a `<p>`, so a

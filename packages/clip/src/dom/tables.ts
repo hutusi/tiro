@@ -17,7 +17,7 @@
  *
  * The class carries no meaning downstream — Readability strips classes from
  * its output anyway — so removing it costs nothing and is not a rewrite of
- * the table's structure, unlike the passes below.
+ * the table's structure, unlike `promoteTableHeaders`.
  */
 export function unhideGuessedHeaderTables(doc: Document): void {
   for (const node of Array.from(doc.querySelectorAll(".ltx_guessed_headers"))) {

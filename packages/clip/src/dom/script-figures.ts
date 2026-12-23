@@ -39,7 +39,7 @@ const FIGURE_LABEL_ATTR = "data-tiro-label";
  * containers it fills, and the scripts and styles that fill them — and the
  * canvas it draws into once it has.
  *
- * An allow-list, the direction every pass in this file takes: the open web puts
+ * An allow-list, the direction every repair here takes: the open web puts
  * quotes, code, noscript images and charts in `<figure>`, and an element nobody
  * has considered leaves the figure converting exactly as it does today.
  */
@@ -205,7 +205,7 @@ export function keepScriptFiguresThroughReadability(
   figures: ReadonlyMap<Element, number>,
   snapshots: ReadonlyMap<number, string>,
 ): void {
-  // Page-authored markers go first, as in every marker pass in this file. A
+  // Page-authored markers go first, as in every marker pass. A
   // page that wrote its own snapshot id could otherwise point the article at
   // any file in its assets.
   for (const attr of [FIGURE_ATTR, SNAPSHOT_ATTR, FIGURE_LABEL_ATTR]) {

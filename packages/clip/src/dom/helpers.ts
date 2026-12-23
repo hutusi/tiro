@@ -37,7 +37,7 @@ export function retagged(
  * An allow-list, not a list of blocks to reject, because the two failures are
  * not symmetric. An inline element missing from this list costs a figure,
  * which then converts exactly as it does today. A *block* element missing from
- * a reject-list costs the promise this pass exists to make: Turndown puts
+ * a reject-list costs the promise caption folding exists to make: Turndown puts
  * blank lines around anything it calls a block, and the single block becomes
  * several, which is the alignment contract in ADR 0003. Turndown's block set
  * is long — section, article, aside, dl, hr and more — and a reject-list would
@@ -113,12 +113,12 @@ export function insideLink(node: Element): boolean {
 /**
  * True when every line break in the caption survives the fold.
  *
- * Turndown writes a `<br>` as `"  \n"`, so two in a row make a blank line —
- * and a blank line ends the block this pass promises is one. A break at the
+ * Turndown writes a `<br>` as `"  \n"`, so two in a row make a blank line — and
+ * a blank line ends the block a folded figure promises is one. A break at the
  * very start does the same, because the separator inserted before the caption
- * is itself a break. A single break between lines, or one at the end, keeps
- * the block whole and is worth allowing: captions marked up over two lines
- * are common, and rejecting them would cost figures for nothing.
+ * is itself a break. A single break between lines, or one at the end, keeps the
+ * block whole and is worth allowing: captions marked up over two lines are
+ * common, and rejecting them would cost figures for nothing.
  *
  * Flattened across nesting, because `<em>A<br><br>B</em>` produces the same
  * blank line as `A<br><br>B` does.

@@ -1,4 +1,4 @@
-/** Recovering a formula's TeX from what each math renderer leaves on the page. */
+/** Recovering a formula's TeX from what each math renderer leaves behind. */
 
 import type TurndownService from "turndown";
 import { MATH_ATTR } from "./markers.ts";
@@ -116,7 +116,7 @@ export function unwrapEquationTables(doc: Document): void {
 
 export function normalizeMath(doc: Document): void {
   // Same reasoning as `markCodeLanguages`: the marker is a private contract
-  // between this file and a Turndown rule, and a page that writes one itself is
+  // between this pass and a Turndown rule, and a page that writes one itself is
   // untrusted input the rule has no way to tell apart. `<span
   // data-tiro-math="display">` splits the paragraph it sits in into three
   // blocks and sets `has_math`, which turns every price on the page into a

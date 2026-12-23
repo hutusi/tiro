@@ -39,8 +39,8 @@ export function clearLatexmlPlaceholderAlts(doc: Document): void {
  * Frontmatter read out of a LaTeXML document.
  *
  * Keyed on `.ltx_*` classes rather than on arxiv.org, like every other repair
- * in this file. LaTeXML is the renderer, arXiv is only its largest user, and a
- * host check would exclude ar5iv and every mirror for no gain.
+ * of LaTeXML's output. LaTeXML is the renderer, arXiv is only its largest user,
+ * and a host check would exclude ar5iv and every mirror for no gain.
  */
 export interface LatexmlMetadata {
   title?: string;

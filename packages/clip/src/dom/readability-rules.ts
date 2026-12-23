@@ -54,9 +54,10 @@ export const UNLIKELY_ROLES: ReadonlySet<string> = new Set([
 
 /**
  * True when Readability would remove `element` before reading it: hidden, or
- * named or cast as furniture. The pass below replaces a chart's whole inside,
- * so whatever it keeps from there is no longer Readability's to judge — and a
- * caption it has already ruled out must not be published on its behalf.
+ * named or cast as furniture. `keepScriptFiguresThroughReadability` replaces a
+ * chart's whole inside, so whatever it keeps from there is no longer
+ * Readability's to judge — and a caption it has already ruled out must not be
+ * published on its behalf.
  */
 export function readabilityRemoves(element: Element): boolean {
   if (pageHides(element)) return true;
@@ -71,11 +72,11 @@ export function readabilityRemoves(element: Element): boolean {
  * Readability's `unlikelyCandidates` / `okMaybeItsACandidate` pair and its
  * `byline` regex, copied from `Readability.js:140` and `:150`.
  *
- * These are a *different* judgement from the one this pass exists to correct.
- * `_getClassWeight` gives an element a score and its regex contains `media`;
- * these delete a region outright, before scoring, and deliberately do not.
- * Keeping the two apart is what lets a gallery be rescued without a sidebar
- * being rescued alongside it.
+ * These are a *different* judgement from the one `unwrapMediaWrappers`
+ * corrects. `_getClassWeight` gives an element a score and its regex contains
+ * `media`; these delete a region outright, before scoring, and deliberately do
+ * not. Keeping the two apart is what lets a gallery be rescued without a
+ * sidebar being rescued alongside it.
  */
 export const UNLIKELY_CANDIDATES =
   /-ad-|ai2html|banner|breadcrumbs|combx|comment|community|cover-wrap|disqus|extra|footer|gdpr|header|legends|menu|related|remark|replies|rss|shoutbox|sidebar|skyscraper|social|sponsor|supplemental|ad-break|agegate|pagination|pager|popup|yom-remote/i;
@@ -84,7 +85,7 @@ export const BYLINE = /byline|author|dateline|writtenby|p-author/i;
 
 /**
  * Readability's `negative` regex (`Readability.js:146`) with the single token
- * `media` removed — the one collision this pass exists to correct.
+ * `media` removed — the one collision `media-boxes.ts` exists to correct.
  *
  * `_getClassWeight` docks 25 points for any of these, and `_cleanConditionally`
  * deletes an element outright once `weight + contentScore < 0`. That is how a
@@ -145,7 +146,8 @@ export function pageHides(element: Element): boolean {
 
 /**
  * Utility classes that contain a visibility word without hiding the element —
- * the collisions this pass exists to correct, named one at a time.
+ * the collisions `declassifyCodeWrappers` exists to correct, named one at a
+ * time.
  *
  * An allow-list, and the direction matters. Missing an entry here costs a code
  * block, which then converts exactly as it does today; missing a *hiding* form
@@ -172,10 +174,10 @@ const LAYOUT_NOT_HIDDEN: ReadonlySet<string> = new Set([
  * second matched whole tokens only, which fixed `overflow-hidden` but let
  * `u-hidden`, `js-hidden`, `hidden-sm` and `always-hidden` through — every
  * framework's own spelling of `display: none`, each one excluded by Readability
- * before this pass ran. Worse, the comment here argued they were fine as
- * "conditionally hidden, the same category as `md:hidden`" *after* `md:hidden`
- * had already been moved to the refusing side, so the category had been settled
- * the other way and half of it was left behind.
+ * before `declassifyCodeWrappers` ran. Worse, the comment here argued they were
+ * fine as "conditionally hidden, the same category as `md:hidden`" *after*
+ * `md:hidden` had already been moved to the refusing side, so the category had
+ * been settled the other way and half of it was left behind.
  *
  * Matching the way Readability does and naming the exceptions is what keeps the
  * two halves consistent: a class hides its element unless this file can say
@@ -183,7 +185,7 @@ const LAYOUT_NOT_HIDDEN: ReadonlySet<string> = new Set([
  *
  * Readability catches `class="hidden"` here alone — `_isProbablyVisible` reads
  * the inline style attribute, and there is no stylesheet in scope to ask — so
- * this test is the only thing standing between the unwrap and republishing an
+ * this test is the only thing standing between that pass and republishing an
  * inactive tab panel. That is the ADR 0011 failure, one pass earlier.
  */
 const HIDDEN_WORDS = /hidden|invisible|sr-only|screen-reader|^d-none$|^hide$/i;
@@ -204,9 +206,9 @@ const HIDDEN_WORDS = /hidden|invisible|sr-only|screen-reader|^d-none$|^hide$/i;
  *   counts as hidden.** An earlier draft reasoned that such an element is
  *   rendered in the complementary state and published it, which is backwards:
  *   at the reader's own breakpoint `md:hidden` really is `display: none`, and
- *   Readability was excluding it before this pass ran. Refusing costs the block
- *   nothing it was not already losing; admitting publishes markup the page did
- *   not render.
+ *   Readability was excluding it before `declassifyCodeWrappers` ran. Refusing
+ *   costs the block nothing it was not already losing; admitting publishes
+ *   markup the page did not render.
  *
  * A doubly-prefixed token (`md:data-[x]:hidden`) is unanswerable for the same
  * reason and is refused with them.
