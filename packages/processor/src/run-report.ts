@@ -1,5 +1,6 @@
 import { appendFileSync } from "node:fs";
-import { type PipelineReport, PROVIDER_FAILURE_LIMIT } from "./pipeline.ts";
+import { FAILURE_LIMIT } from "./breaker.ts";
+import type { PipelineReport } from "./run-context.ts";
 
 /**
  * How many outcomes of a run will not fix themselves by waiting (ADR 0032).
@@ -118,7 +119,7 @@ export function formatRunSummary(report: PipelineReport): string {
   if (report.halted.length > 0) {
     lines.push(
       "",
-      `**Stopped early** — the provider failed ${PROVIDER_FAILURE_LIMIT} articles in a row; not attempted, still pending: ${slugs(report.halted)}`,
+      `**Stopped early** — the provider failed ${FAILURE_LIMIT} articles in a row; not attempted, still pending: ${slugs(report.halted)}`,
     );
   }
   return `${lines.join("\n")}\n`;

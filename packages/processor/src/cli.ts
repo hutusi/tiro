@@ -3,13 +3,10 @@ import { parseArgs } from "node:util";
 import { tagAliases } from "@tiro/shared";
 import type { TiroConfig } from "@tiro/shared/config";
 import { backfillTitles } from "./backfill-titles.ts";
+import { FAILURE_LIMIT } from "./breaker.ts";
 import { createDeadline, type Deadline } from "./deadline.ts";
 import { type ChatFn, createChatClient } from "./llm/client.ts";
-import {
-  loadVaultConfig,
-  PROVIDER_FAILURE_LIMIT,
-  runPipeline,
-} from "./pipeline.ts";
+import { loadVaultConfig, runPipeline } from "./pipeline.ts";
 import { repairVault } from "./repair.ts";
 import { retagVault } from "./retag.ts";
 import { publishRunReport } from "./run-report.ts";
@@ -71,12 +68,32 @@ if (command === "validate") {
   process.exit(await run(vaultDir));
 }
 
+/** `--limit`, when given. Anything but a positive integer ends the command,
+ * as any other wrong usage does. */
+function limitOption(): number | undefined {
+  if (values.limit === undefined) return undefined;
+  const limit = Number(values.limit);
+  if (!Number.isInteger(limit) || limit < 1) {
+    console.error(`--limit must be a positive integer, got: ${values.limit}`);
+    process.exit(2);
+  }
+  return limit;
+}
+
 /**
- * The chat client both LLM commands build, in one place so they cannot drift on
- * the message that tells an operator which environment variable is missing.
+ * The chat client every LLM command builds, in one place so they cannot drift
+ * on the message that tells an operator which environment variable is missing.
  * Returns null when the key is absent, having already said so.
+ *
+ * A dry run gets one that throws, and needs no key: it is there to show what
+ * a run would do, and must fail loudly if it ever tries to spend a call.
  */
 function chatClientFor(config: TiroConfig, deadline: Deadline): ChatFn | null {
+  if (values["dry-run"]) {
+    return async () => {
+      throw new Error("LLM client unavailable in dry-run");
+    };
+  }
   const apiKey = readSecret(config.llm.api_key_env);
   if (!apiKey.ok) {
     console.error(`missing API key: ${apiKey.why}`);
@@ -101,14 +118,8 @@ async function run(vault: string): Promise<number> {
   // the pipeline is stopping against.
   const deadline = createDeadline(config.processing.run_budget_ms);
 
-  let chat: ChatFn = async () => {
-    throw new Error("LLM client unavailable in dry-run");
-  };
-  if (!dryRun) {
-    const client = chatClientFor(config, deadline);
-    if (client === null) return 1;
-    chat = client;
-  }
+  const chat = chatClientFor(config, deadline);
+  if (chat === null) return 1;
 
   const report = await runPipeline(
     {
@@ -154,16 +165,16 @@ async function run(vault: string): Promise<number> {
   }
   if (report.halted.length > 0) {
     console.warn(
-      `warning: stopped after the provider failed ${PROVIDER_FAILURE_LIMIT} articles in a row; not attempted, still pending: ${report.halted.join(", ")}`,
+      `warning: stopped after the provider failed ${FAILURE_LIMIT} articles in a row; not attempted, still pending: ${report.halted.join(", ")}`,
     );
   }
   if (report.errored.length > 0) {
     for (const failure of report.errored) {
       // "stays pending" is a promise about the next run, and it is not always
-      // true: an article whose marker could not be cleared, or whose forced
-      // checkpoint could not be removed, keeps `processed_at` and will be
-      // skipped rather than retried. Saying so either way beats a reassurance
-      // that sends the operator back to a queue the article is not in.
+      // true: an article whose marker could not be cleared keeps
+      // `processed_at` and will be skipped rather than retried. Saying so
+      // either way beats a reassurance that sends the operator back to a
+      // queue the article is not in.
       console.warn(
         failure.staysPending
           ? `warning: ${failure.slug} failed and stays pending: ${failure.error}`
@@ -287,23 +298,9 @@ async function backfill(vault: string): Promise<number> {
   const dryRun = values["dry-run"];
   const deadline = createDeadline(config.processing.run_budget_ms);
 
-  let limit: number | undefined;
-  if (values.limit !== undefined) {
-    limit = Number(values.limit);
-    if (!Number.isInteger(limit) || limit < 1) {
-      console.error(`--limit must be a positive integer, got: ${values.limit}`);
-      return 2;
-    }
-  }
-
-  let chat: ChatFn = async () => {
-    throw new Error("LLM client unavailable in dry-run");
-  };
-  if (!dryRun) {
-    const client = chatClientFor(config, deadline);
-    if (client === null) return 1;
-    chat = client;
-  }
+  const limit = limitOption();
+  const chat = chatClientFor(config, deadline);
+  if (chat === null) return 1;
 
   const report = await backfillTitles(
     vault,
@@ -359,23 +356,9 @@ async function retag(vault: string): Promise<number> {
   const dryRun = values["dry-run"];
   const deadline = createDeadline(config.processing.run_budget_ms);
 
-  let limit: number | undefined;
-  if (values.limit !== undefined) {
-    limit = Number(values.limit);
-    if (!Number.isInteger(limit) || limit < 1) {
-      console.error(`--limit must be a positive integer, got: ${values.limit}`);
-      return 2;
-    }
-  }
-
-  let chat: ChatFn = async () => {
-    throw new Error("LLM client unavailable in dry-run");
-  };
-  if (!dryRun) {
-    const client = chatClientFor(config, deadline);
-    if (client === null) return 1;
-    chat = client;
-  }
+  const limit = limitOption();
+  const chat = chatClientFor(config, deadline);
+  if (chat === null) return 1;
 
   const report = await retagVault(
     vault,

@@ -2,11 +2,8 @@ import {
   needsProcessing,
   type ParsedArticle,
   type ParsedSite,
-  parseArticle,
-  parseSite,
-  SITES_DIR,
-  siteRef,
 } from "@tiro/shared";
+import { articleEntries, siteEntries } from "./vault-walk.ts";
 
 export interface DiscoveredArticle {
   slug: string;
@@ -39,37 +36,26 @@ export async function discoverArticles(
    * one-article run must not see an empty one (ADR 0033). */
   tagLists: string[][];
 }> {
-  const articlesDir = `${vaultDir}/articles`;
   const pending: DiscoveredArticle[] = [];
   const invalid: { path: string; error: string }[] = [];
   const tagLists: string[][] = [];
 
-  const relPaths = Array.from(
-    new Bun.Glob("*/index.md").scanSync({ cwd: articlesDir }),
-  ).sort();
-  for (const relPath of relPaths) {
-    const [slug] = relPath.split("/");
-    if (slug === undefined) continue;
-    const indexAbs = `${articlesDir}/${relPath}`;
+  for (const entry of articleEntries(vaultDir)) {
+    const { slug, dirAbs, indexAbs } = entry;
     if (options.slug !== undefined && options.slug !== slug) {
       // Read for its tags only. It is not this run's article, so a file that
       // will not parse is not this run's to report either.
       try {
-        const parsed = parseArticle(await Bun.file(indexAbs).text());
+        const parsed = await entry.read();
         tagLists.push(parsed.frontmatter.tags ?? []);
       } catch {}
       continue;
     }
     try {
-      const parsed = parseArticle(await Bun.file(indexAbs).text());
+      const parsed = await entry.read();
       tagLists.push(parsed.frontmatter.tags ?? []);
       if (options.force === true || needsProcessing(parsed.frontmatter)) {
-        pending.push({
-          slug,
-          dirAbs: `${articlesDir}/${slug}`,
-          indexAbs,
-          parsed,
-        });
+        pending.push({ slug, dirAbs, indexAbs, parsed });
       }
     } catch (error) {
       invalid.push({ path: indexAbs, error: String(error) });
@@ -123,42 +109,24 @@ export async function discoverSites(
   invalid: { path: string; error: string }[];
   tagLists: string[][];
 }> {
-  const sitesDir = `${vaultDir}/${SITES_DIR}`;
   const pending: DiscoveredSite[] = [];
   const invalid: { path: string; error: string }[] = [];
   const tagLists: string[][] = [];
 
-  let relPaths: string[];
-  try {
-    relPaths = Array.from(
-      new Bun.Glob("*/index.md").scanSync({ cwd: sitesDir }),
-    ).sort();
-  } catch {
-    return { pending, invalid, tagLists };
-  }
-  for (const relPath of relPaths) {
-    const [slug] = relPath.split("/");
-    if (slug === undefined) continue;
-    const ref = siteRef(slug);
-    const indexAbs = `${sitesDir}/${relPath}`;
+  for (const entry of siteEntries(vaultDir)) {
+    const { slug, ref, dirAbs, indexAbs } = entry;
     const wanted =
       options.slug === undefined ||
       options.slug === slug ||
       options.slug === ref;
     try {
-      const parsed = parseSite(await Bun.file(indexAbs).text());
+      const parsed = await entry.read();
       tagLists.push(parsed.frontmatter.tags ?? []);
       if (
         wanted &&
         (options.force === true || needsProcessing(parsed.frontmatter))
       ) {
-        pending.push({
-          slug,
-          ref,
-          dirAbs: `${sitesDir}/${slug}`,
-          indexAbs,
-          parsed,
-        });
+        pending.push({ slug, ref, dirAbs, indexAbs, parsed });
       }
     } catch (error) {
       // Not this run's to report when the run is about another entry.

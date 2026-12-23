@@ -1836,7 +1836,7 @@ describe("run budget", () => {
         },
       }),
       now: () => {
-        // Throwing from the clock aborts processOne after translation has
+        // Throwing from the clock aborts processArticle after translation has
         // completed but before index.md is assembled and written.
         if (calls > 0) throw new Error("disk gone");
         return new Date("2026-08-22T12:00:00.000Z");

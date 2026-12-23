@@ -21,7 +21,21 @@ import {
   reuseTranslation,
 } from "./checkpoint-key.ts";
 import { type ChatFn, isModerationRefusal } from "./client.ts";
+import {
+  CODE_TOKEN,
+  MATH_TOKEN,
+  maskCode,
+  maskMath,
+  unmaskSpans,
+} from "./masking.ts";
 import { fullWidthProse } from "./punctuation.ts";
+import {
+  MARKER,
+  packBatches,
+  type Todo,
+  translateBatch,
+  translateSingle,
+} from "./translate-protocol.ts";
 
 export interface TranslateOptions {
   chat: ChatFn;
@@ -62,7 +76,6 @@ const VERBATIM_TYPES = new Set([
   "html",
 ]);
 const IMAGE_ONLY_RE = /^!\[[^\]]*\]\([^)]*\)$/;
-const MARKER = "TIRO_BLOCK";
 
 function isVerbatim(block: Block): boolean {
   if (VERBATIM_TYPES.has(block.type)) return true;
@@ -335,41 +348,12 @@ export async function translateBlocks(
   // such blocks out of 364 used to reject the whole article, and no prompt can
   // fix a source that means something other than it looks like.
   let reverted = 0;
-  const mathOf = (text: string): string =>
-    mathRanges(text, { singleDollar: singleDollarMath })
-      .filter((r) => r.terminated)
-      .map((r) => r.value)
-      .sort()
-      .join("\u0000");
-  const codeOf = (text: string): string =>
-    codeRanges(text)
-      .map((r) => r.value)
-      .join("\u0000");
   const finalText = blocks.map((b, i) => {
     const candidate = translated[i] || b.text;
     if (candidate === b.text) return b.text;
-    const reparsed = splitBlocks(candidate);
-    if (reparsed.length !== 1 || reparsed[0]?.type !== b.type) {
-      reverted += 1;
-      return b.text;
-    }
-    // Masking means the formulas should come back untouched; a difference here
-    // is the model having invented or destroyed one — most plausibly by
-    // dropping the backslash from an escaped `\$`, which would turn a price
-    // into a formula in the translated pane alone.
-    if (mathOf(candidate) !== mathOf(b.text)) {
-      reverted += 1;
-      return b.text;
-    }
-    // The same for code inside a list item or a quote, which is masked on the
-    // way out — so a difference is a model that dropped a token and wrote its
-    // own, or a translation resumed from a checkpoint written before code was
-    // masked. Either way the block's code is no longer the source's.
-    if (codeOf(candidate) !== codeOf(b.text)) {
-      reverted += 1;
-      return b.text;
-    }
-    return candidate;
+    if (matchesSource(candidate, b, singleDollarMath)) return candidate;
+    reverted += 1;
+    return b.text;
   });
   if (reverted > 0) {
     log(
@@ -385,7 +369,8 @@ export async function translateBlocks(
   // terminal for this attempt, but neither is durable yet: the caller still has
   // to write zh.md and index.md, and a kill in that window would lose every
   // translated block while leaving the article pending — the exact loss the
-  // checkpoint exists to prevent. The caller drops it once index.md lands.
+  // checkpoint exists to prevent. The caller settles it once index.md lands:
+  // kept when the translation finished, dropped when it did not (ADR 0008).
   if (!alignment.ok) {
     log(
       `translation misaligned, refusing to write zh.md: ${alignment.errors.join("; ")}`,
@@ -395,212 +380,32 @@ export async function translateBlocks(
   return zhBody;
 }
 
-interface Todo {
-  block: Block;
-  index: number;
-  /** `block.text` with each formula replaced by a token — what gets sent. */
-  masked: string;
-  /** The formulas, in the order their tokens appear. */
-  formulas: string[];
-  /** Code blocks nested inside this one, hidden the same way. */
-  code: string[];
-}
-
-/**
- * Opaque and markdown-inert, and deliberately unlike the batch protocol's
- * `<<<TIRO_BLOCK_n>>>` so the two can never be confused for one another.
- *
- * Zero-padded to a fixed width so no token can ever be a prefix of another.
- * Unpadded, `TIROMATH1` is a prefix of `TIROMATH10`, so the uniqueness check
- * in `unmaskSpans` saw a duplicate and reverted the block — every paragraph
- * with eleven or more formulas silently stayed in English, which in dense
- * mathematical prose is a common paragraph rather than a rare one.
- */
-const TOKEN_DIGITS = 4;
-const MAX_MASKED = 10 ** TOKEN_DIGITS;
-const MATH_TOKEN = (i: number) =>
-  `TIROMATH${String(i).padStart(TOKEN_DIGITS, "0")}`;
-const CODE_TOKEN = (i: number) =>
-  `TIROCODE${String(i).padStart(TOKEN_DIGITS, "0")}`;
-
-/**
- * Replace every code block nested in this one with a token.
- *
- * A top-level code block is verbatim and never sent. One inside a list item or
- * a blockquote travels with the prose around it — every comment of a Hacker
- * News thread is a blockquote (ADR 0038) — and a model asked to translate the
- * block translates the code's comments, strips tags it takes for markup, and
- * breaks the fence. The block is still a blockquote afterwards, so nothing
- * structural notices. The span replaced runs from the opening fence to the
- * closing one, container markers included, so putting it back restores the
- * lines exactly as they were.
- */
-function maskCode(text: string): { masked: string; spans: string[] } {
-  const ranges = codeRanges(text).sort((a, b) => a.start - b.start);
-  if (ranges.length === 0 || ranges.length > MAX_MASKED) {
-    return { masked: text, spans: [] };
-  }
-  let masked = "";
-  let cursor = 0;
-  const spans: string[] = [];
-  for (const range of ranges) {
-    masked += text.slice(cursor, range.start) + CODE_TOKEN(spans.length);
-    spans.push(text.slice(range.start, range.end));
-    cursor = range.end;
-  }
-  return { masked: masked + text.slice(cursor), spans };
-}
-
-/**
- * Replace every inline formula with a token.
- *
- * The prompt asking the model to leave LaTeX alone was the only thing
- * protecting it, and a mangled formula passes every structural gate: the block
- * still parses as a paragraph, so alignment is satisfied and wrong mathematics
- * publishes silently. Backslashes and braces are exactly what a translation
- * pass rewrites. The model cannot mangle what it never sees.
- */
-function maskMath(text: string, singleDollar: boolean) {
-  // Only closed fences: an unclosed `$$` is prose (see normalizeBlockMath),
-  // and hiding it from the model would leave that text untranslated.
-  const ranges = mathRanges(text, { singleDollar })
-    .filter((r) => r.terminated)
-    .sort((a, b) => a.start - b.start);
-  // Beyond the token width the padding stops guaranteeing distinct tokens.
-  // Leaving such a block unmasked is the safe direction: it falls back to the
-  // protection that existed before, rather than to a wrong substitution.
-  if (ranges.length === 0 || ranges.length > MAX_MASKED) {
-    return { masked: text, formulas: [] };
-  }
-  let masked = "";
-  let cursor = 0;
-  const formulas: string[] = [];
-  for (const range of ranges) {
-    masked += text.slice(cursor, range.start) + MATH_TOKEN(formulas.length);
-    formulas.push(text.slice(range.start, range.end));
-    cursor = range.end;
-  }
-  return { masked: masked + text.slice(cursor), formulas };
-}
-
-/**
- * Put the masked formulas or code back. Returns null when the tokens did not
- * survive — the caller then keeps the original block, so a model that mangled
- * a token costs one untranslated paragraph rather than one wrong formula or
- * one rewritten program.
- */
-function unmaskSpans(
-  text: string,
-  spans: readonly string[],
-  tokenFor: (i: number) => string,
-): string | null {
-  let out = text;
-  for (let i = 0; i < spans.length; i += 1) {
-    const token = tokenFor(i);
-    const first = out.indexOf(token);
-    if (first === -1 || out.indexOf(token, first + token.length) !== -1) {
-      return null; // dropped, or duplicated into a second span
-    }
-    // A callback, never the string: `$$`, `$&`, `` $` `` and `$'` are all
-    // replacement syntax, and all of them occur in LaTeX. Passing the formula
-    // directly restored `$$O(n)$$` as `$O(n)$`, and `$a$&$b$` as
-    // `$aTIROMATH0000$b$` — the token put back into the text by `$&`.
-    out = out.replace(token, () => spans[i] ?? "");
-  }
-  return out;
-}
-
-function packBatches(todo: readonly Todo[], batchChars: number): Todo[][] {
-  const batches: Todo[][] = [];
-  let current: Todo[] = [];
-  let size = 0;
-  for (const item of todo) {
-    if (current.length > 0 && size + item.masked.length > batchChars) {
-      batches.push(current);
-      current = [];
-      size = 0;
-    }
-    current.push(item);
-    size += item.masked.length;
-  }
-  if (current.length > 0) batches.push(current);
-  return batches;
-}
-
-function batchSystemPrompt(targetLang: string): string {
-  return [
-    `You translate markdown blocks into the language "${targetLang}".`,
-    "Rules:",
-    "- Translate each block independently; never merge, split, reorder, or drop blocks.",
-    "- Preserve markdown structure: a heading stays a heading of the same level, a list stays a list with the same items, a table keeps its rows and columns.",
-    "- Keep inline code spans, URLs, proper nouns, and LaTeX math ($...$ or $$...$$) unchanged, including every backslash and brace.",
-    "- Reproduce each block's marker line exactly as given, followed by that block's translation.",
-    "- Output nothing before the first marker and nothing after the last block's translation.",
-  ].join("\n");
-}
-
-async function translateBatch(
-  chat: ChatFn,
-  model: string,
-  targetLang: string,
-  batch: readonly Todo[],
-  log: (message: string) => void,
-): Promise<(string | undefined)[] | null> {
-  const input = batch
-    .map((item, i) => `<<<${MARKER}_${i}>>>\n${item.masked}`)
-    .join("\n");
-  const messages = [
-    { role: "system" as const, content: batchSystemPrompt(targetLang) },
-    { role: "user" as const, content: input },
-  ];
-
-  for (let attempt = 1; attempt <= 2; attempt += 1) {
-    const raw = await chat({ model, messages });
-    const parsed = parseBatchResponse(raw, batch.length);
-    if (parsed !== null) return parsed;
-    log(`batch marker mismatch (attempt ${attempt})`);
-  }
-  return null; // caller falls back to per-block translation
-}
-
-function parseBatchResponse(
-  raw: string,
-  expected: number,
-): (string | undefined)[] | null {
-  const re = new RegExp(`<<<${MARKER}_(\\d+)>>>\\n?`, "g");
-  const parts: (string | undefined)[] = new Array(expected).fill(undefined);
-  const matches = [...raw.matchAll(re)];
-  if (matches.length !== expected) return null;
-  for (let i = 0; i < matches.length; i += 1) {
-    const match = matches[i];
-    const next = matches[i + 1];
-    if (match?.index === undefined) return null;
-    const idx = Number(match[1]);
-    if (idx !== i || idx >= expected) return null;
-    const start = match.index + match[0].length;
-    const end = next?.index ?? raw.length;
-    parts[idx] = raw.slice(start, end).trim();
-  }
-  return parts.every((p) => p !== undefined && p !== "") ? parts : null;
-}
-
-async function translateSingle(
-  chat: ChatFn,
-  model: string,
-  targetLang: string,
-  blockText: string,
-): Promise<string> {
-  const system = [
-    `You translate one markdown block into the language "${targetLang}".`,
-    "Preserve the markdown structure and keep inline code spans, URLs, proper nouns, and LaTeX math ($...$ or $$...$$) unchanged, including every backslash and brace.",
-    "Respond with the translated block only — no commentary, no fences.",
-  ].join("\n");
-  const raw = await chat({
-    model,
-    messages: [
-      { role: "system", content: system },
-      { role: "user", content: blockText },
-    ],
-  });
-  return raw.trim();
+/** Whether a translated block still has its source's shape, math and code. */
+function matchesSource(
+  candidate: string,
+  source: Block,
+  singleDollar: boolean,
+): boolean {
+  const reparsed = splitBlocks(candidate);
+  if (reparsed.length !== 1 || reparsed[0]?.type !== source.type) return false;
+  // Masking means the formulas should come back untouched; a difference here
+  // is the model having invented or destroyed one — most plausibly by
+  // dropping the backslash from an escaped `\$`, which would turn a price
+  // into a formula in the translated pane alone.
+  const mathOf = (text: string): string =>
+    mathRanges(text, { singleDollar })
+      .filter((r) => r.terminated)
+      .map((r) => r.value)
+      .sort()
+      .join("\u0000");
+  if (mathOf(candidate) !== mathOf(source.text)) return false;
+  // The same for code inside a list item or a quote, which is masked on the
+  // way out — so a difference is a model that dropped a token and wrote its
+  // own, or a translation resumed from a checkpoint written before code was
+  // masked. Either way the block's code is no longer the source's.
+  const codeOf = (text: string): string =>
+    codeRanges(text)
+      .map((r) => r.value)
+      .join("\u0000");
+  return codeOf(candidate) === codeOf(source.text);
 }

@@ -1,8 +1,4 @@
 import {
-  parseArticle,
-  parseSite,
-  SITES_DIR,
-  siteRef,
   stringifyArticle,
   stringifySite,
   TAG_LIMIT,
@@ -23,6 +19,7 @@ import {
   VOCABULARY_MIN_ARTICLES,
   writableTags,
 } from "./tag-policy.ts";
+import { articleEntries, siteEntries, type VaultEntry } from "./vault-walk.ts";
 
 /**
  * Give already-processed articles their tags in the vault's form (ADR 0033,
@@ -77,10 +74,6 @@ export interface RetagDeps {
   log?: (message: string) => void;
 }
 
-/** Same as `backfill-titles`: every call is the same small request, so three
- * failures in a row are one failure repeated. */
-const CONSECUTIVE_FAILURE_LIMIT = 3;
-
 /**
  * Whether tags, already respelled, are in the vault's form: `MIN_TAGS` to
  * `TAG_LIMIT` of them, none in kana or hangul, none still `undecided`. An
@@ -108,7 +101,7 @@ function settled(
  * The article's frontmatter with new tags, in the key order the processor
  * writes. Parsing returns the schema's order, which puts `title_zh` and
  * `summary_orig` before `tags`; the processor moves them after it (see the
- * write in `processOne`). Spreading the parsed object back out would reorder
+ * write in `processArticle`). Spreading the parsed object back out would reorder
  * those two keys on every bilingual article — 112 of the live vault's 181 —
  * burying the tag change in a diff of moved lines.
  */
@@ -154,71 +147,38 @@ async function readTagged(
   report: { scanned: number; invalid: { path: string; error: string }[] },
 ): Promise<Tagged[]> {
   const tagged: Tagged[] = [];
-  const articlesDir = `${vaultDir}/articles`;
-  for (const relPath of Array.from(
-    new Bun.Glob("*/index.md").scanSync({ cwd: articlesDir }),
-  ).sort()) {
-    const [slug] = relPath.split("/");
-    if (slug === undefined) continue;
-    if (inScope(slug, slug)) report.scanned += 1;
-    try {
-      const path = `${articlesDir}/${relPath}`;
-      const { frontmatter, body } = parseArticle(await Bun.file(path).text());
-      tagged.push({
-        ref: slug,
-        slug,
-        frontmatter,
-        write: async (tags) => {
-          await Bun.write(
-            path,
-            stringifyArticle(withTags(frontmatter, tags), body),
-          );
-        },
-      });
-    } catch (error) {
-      // Isolated like `run` (invariant 7), and counted against the exit status
-      // only when it is an article this invocation was about.
-      if (inScope(slug, slug)) {
-        report.invalid.push({ path: relPath, error: String(error) });
-      }
-    }
-  }
-  const sitesDir = `${vaultDir}/${SITES_DIR}`;
-  let sitePaths: string[] = [];
-  try {
-    sitePaths = Array.from(
-      new Bun.Glob("*/index.md").scanSync({ cwd: sitesDir }),
-    ).sort();
-  } catch {
-    // No `sites/` is no sites.
-  }
-  for (const relPath of sitePaths) {
-    const [slug] = relPath.split("/");
-    if (slug === undefined) continue;
-    const ref = siteRef(slug);
+  async function collect<T extends Tagged["frontmatter"]>(
+    entry: VaultEntry<{ frontmatter: T; body: string }>,
+    stringify: (frontmatter: T, body: string) => string,
+  ): Promise<void> {
+    const { slug, ref, indexAbs } = entry;
     if (inScope(slug, ref)) report.scanned += 1;
     try {
-      const path = `${sitesDir}/${relPath}`;
-      const { frontmatter, body } = parseSite(await Bun.file(path).text());
+      const { frontmatter, body } = await entry.read();
       tagged.push({
         ref,
         slug,
         frontmatter,
         write: async (tags) => {
           await Bun.write(
-            path,
-            stringifySite(withTags(frontmatter, tags), body),
+            indexAbs,
+            stringify(withTags(frontmatter, tags), body),
           );
         },
       });
     } catch (error) {
+      // Isolated like `run` (invariant 7), and counted against the exit status
+      // only when it is a document this invocation was about.
       if (inScope(slug, ref)) {
-        report.invalid.push({
-          path: `${SITES_DIR}/${relPath}`,
-          error: String(error),
-        });
+        report.invalid.push({ path: `${ref}/index.md`, error: String(error) });
       }
     }
+  }
+  for (const entry of articleEntries(vaultDir)) {
+    await collect(entry, stringifyArticle);
+  }
+  for (const entry of siteEntries(vaultDir)) {
+    await collect(entry, stringifySite);
   }
   return tagged;
 }
@@ -272,7 +232,7 @@ export async function retagVault(
     return report;
   }
 
-  const breaker = createBreaker(CONSECUTIVE_FAILURE_LIMIT);
+  const breaker = createBreaker();
   let stopped = false;
   let attempted = 0;
 
