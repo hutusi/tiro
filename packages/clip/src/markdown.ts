@@ -5,11 +5,8 @@
 import { gfm } from "@joplin/turndown-plugin-gfm";
 import TurndownService from "turndown";
 import { MATH_ATTR } from "./dom/markers.ts";
-import {
-  anchorReplacement,
-  mathTurndownRule,
-  pullQuoteTurndownRule,
-} from "./dom-prepare.ts";
+import { mathTurndownRule } from "./dom/math.ts";
+import { anchorReplacement, pullQuoteTurndownRule } from "./dom-prepare.ts";
 
 export interface MarkdownResult {
   markdown: string;

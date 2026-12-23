@@ -1,19 +1,18 @@
 import { Readability } from "@mozilla/readability";
 import { parseGitHubMarkdownUrl } from "@tiro/shared";
 import { articleLeadIn, readLeadEvidence } from "./article-lead.ts";
+import { restoreCodeLanguagesIn } from "./dom/code-languages.ts";
 import { firstParagraphText } from "./dom/excerpt.ts";
+import { hasLatexmlFullText, readLatexmlMetadata } from "./dom/latexml.ts";
 import { excerptWithoutPlaceholders } from "./dom/placeholders.ts";
 import {
   type ClipOptions,
   type DroppedAsides,
   dropAppendedAsides,
   foldFiguresIn,
-  hasLatexmlFullText,
   keepMediaBoxesThroughCleanup,
   placeAnchorsIn,
   prepareForClipping,
-  readLatexmlMetadata,
-  restoreCodeLanguagesIn,
   scriptFiguresIn,
   VIDEO_EMBEDS,
   videosAsPostersIn,

@@ -1,7 +1,7 @@
 import { type ArxivRef, arxivAbsUrl, arxivHtmlUrl } from "@tiro/shared";
 import { clipPage } from "./clip-page.ts";
 import { truncateExcerpt } from "./dom/excerpt.ts";
-import { hasLatexmlFullText } from "./dom-prepare.ts";
+import { hasLatexmlFullText } from "./dom/latexml.ts";
 import type { FetchLike } from "./fetch-like.ts";
 import type { ClipPayload } from "./payload.ts";
 
