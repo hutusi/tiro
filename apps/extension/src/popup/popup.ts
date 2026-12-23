@@ -7,21 +7,14 @@ import "./popup.css";
 import {
   collectionId,
   parseMemberRef,
-  readingMinutes,
   siteRef,
   slugForUrl,
   sourceUrlOf,
-  THIN_PAGE_CHARS,
 } from "@tiro/shared";
 import {
-  clipReady,
-  clipRefused,
-  type FetchPolicy,
   hasNothingToClip,
   isSourceBody,
-  NO_FETCH,
   prefersCandidate,
-  refusesAsEmpty,
 } from "../clip-candidate.ts";
 import { commitClip, type Snapshot } from "../clip-commit.ts";
 import { reportClip } from "../clip-watch.ts";
@@ -48,7 +41,7 @@ import {
   frameFigure,
   setSnapshotRequest,
 } from "../figure-scout.ts";
-import { formatClipDate, getLocale, type Locale, messages } from "../i18n.ts";
+import { getLocale, type Locale, messages } from "../i18n.ts";
 import {
   CLIP_PORT,
   type ClipPayload,
@@ -81,7 +74,6 @@ import {
   saveCapturePictures,
 } from "../storage.ts";
 import { parseTiroPage, readTiroMarker, type TiroPage } from "../tiro-page.ts";
-import { countWords, readableChars } from "../words.ts";
 import {
   type AfterClip,
   type ArticlePage,
@@ -102,12 +94,8 @@ import { createToggleChannel, type ToggleOp } from "./recorder.ts";
 import type { RemovalState } from "./removal-view.ts";
 import { createSession, freshAttempt, type PageBody } from "./session.ts";
 import { siteUrl } from "./site-view.ts";
-import {
-  articleUrl,
-  type PopupState,
-  popupView,
-  vaultFileUrl,
-} from "./view.ts";
+import { figuresOffer, popupState } from "./state.ts";
+import { articleUrl, popupView, vaultFileUrl } from "./view.ts";
 
 el.options.addEventListener("click", () => {
   void chrome.runtime.openOptionsPage();
@@ -475,162 +463,9 @@ async function main(): Promise<void> {
     resolve: (message: ClipResultMessage | null) => void;
   } | null = null;
 
-  /** The body's drawn figures, for Clip to take pictures of, and whether it
-   * is to. Only for a tab body from an ordinary page: a publisher's copy is
-   * not what the tab shows, and a PDF has no figures to frame. None once this
-   * popup has taken them. */
-  function figuresOffer(): { count: number; wanted: boolean } | null {
-    const { body } = session;
-    if (session.captured !== null) return null;
-    if (body === null || body.payload.pdfViewer) return null;
-    if (session.source !== null || body.fromFetch) return null;
-    // Without the document's id, no capture's clip could be shown to come
-    // from this page, so none would ever be taken.
-    if (body.documentId === undefined) return null;
-    const count = body.payload.scriptFigures?.length ?? 0;
-    return count === 0 ? null : { count, wanted: session.wantPictures };
-  }
-
-  function fetchPolicy(): FetchPolicy {
-    return session.source === null
-      ? NO_FETCH
-      : { available: true, degradesToTab: session.source.degradesToTab };
-  }
-
-  /** Everything known, as the view model wants it. */
+  /** The only place the DOM is written once the popup is running. */
   function render(): void {
-    const policy = fetchPolicy();
-    const { body } = session;
-    const payload = body?.payload ?? null;
-    // Never a button over an empty body, whichever source produced it.
-    // `clipReady` judges where a body came from, not what is in it.
-    const gated =
-      payload !== null &&
-      (hasNothingToClip(payload) ||
-        !clipReady(
-          body,
-          policy,
-          session.attempt.resolved,
-          session.tabResolved,
-        ));
-    // Derived here rather than latched by whoever noticed, because the block
-    // would not survive being latched: `settleFetch` ends in `showPayload`,
-    // which sets `phase = "ready"` and clears `problem`, and so does every
-    // late body after it. `render` is the only place the DOM is written once
-    // the popup is running, so one expression covers every path — and reopens
-    // on its own when a retry finally produces the document.
-    //
-    // Never over a commit: a body already on its way to the vault cannot be
-    // refused, and repainting a finished clip as blocked would lose what
-    // happened.
-    //
-    // Two refusals, the publisher's first: where a fetch failed and the tab
-    // holds only a rendering, its sentence says where the document is. The
-    // other is a body with nothing in it — derived here, of the body that won,
-    // rather than in `showPayload` of each arrival, so a fetched source body
-    // that turns out empty is refused like an empty tab is.
-    const empty =
-      !session.committing &&
-      !(
-        session.source !== null &&
-        !session.source.degradesToTab &&
-        clipRefused(body, policy, session.attempt.resolved)
-      ) &&
-      refusesAsEmpty(payload, policy, session.attempt.resolved);
-    const refusal = session.committing
-      ? null
-      : session.source !== null &&
-          !session.source.degradesToTab &&
-          clipRefused(body, policy, session.attempt.resolved)
-        ? session.source.instead
-        : empty
-          ? session.site !== null
-            ? m.nothingToClipSite
-            : m.nothingToClip
-          : null;
-    // Little or nothing to read: an app, a map, a tool (ADR 0055). Measured
-    // on the body that won, as a reader would read it, never on a PDF.
-    const thin =
-      payload !== null &&
-      !payload.pdfViewer &&
-      (hasNothingToClip(payload) ||
-        readableChars(payload.markdown) < THIN_PAGE_CHARS);
-    // The page is still read when unconfigured — the preview is harmless and
-    // shows what Settings would unlock — but the phase stays blocked on the
-    // Settings instruction however far the extraction gets.
-    const setupBlocked =
-      !configured && (session.phase === "reading" || session.phase === "ready");
-    const state: PopupState = {
-      phase: setupBlocked || refusal !== null ? "blocked" : session.phase,
-      configured,
-      // True only where the tab's PDF is the document: an arXiv PDF has an
-      // HTML twin one click away, and offering to stub it would commit the
-      // lesser body under the paper's own slug — the overwrite ADR 0023's
-      // arbitration exists to prevent.
-      pdfStub: payload?.pdfViewer === true && session.source === null,
-      // No card for an empty body either: it would preview zero words under a
-      // warning that the raw page is about to be clipped.
-      preview:
-        payload === null || payload.pdfViewer || hasNothingToClip(payload)
-          ? null
-          : {
-              title: payload.title,
-              host: new URL(payload.url).hostname,
-              words: countWords(payload.markdown),
-              minutes: readingMinutes(payload.markdown),
-              excerpt: payload.excerpt,
-              readabilityFailed: payload.readabilityFailed,
-              fromFetch: body?.fromFetch === true,
-            },
-      // Settings keep priority: a refusal the reader cannot act on until the
-      // vault is configured is the wrong thing to put in front of them.
-      problem: setupBlocked
-        ? { text: m.settingsFirst, error: true }
-        : refusal === null
-          ? session.problem
-          : // An empty page that can be kept as a site is not an error: it is
-            // the page a site is for, and the sentence says so.
-            { text: refusal, error: !(empty && session.site !== null) },
-      clippedOn:
-        session.clippedAt === null
-          ? null
-          : formatClipDate(locale, session.clippedAt),
-      updated: session.saved?.updated ?? false,
-      source: session.source?.kind ?? null,
-      gated,
-      fetchOffered: session.attempt.offered,
-      fetching: session.fetching,
-      // "This is only the abstract" describes a body, not the session, so it
-      // shows only while that body is the one that won. Without the second
-      // condition it survived a tab full text beating the fetch, and told the
-      // reader an abstract was about to be clipped while the full paper was on
-      // screen.
-      note:
-        session.attempt.note ??
-        (session.attempt.partial &&
-        body?.fromFetch === true &&
-        session.source !== null
-          ? m.fetchSources[session.source.kind].partial
-          : null),
-      links: session.saved?.links ?? session.previousLinks,
-      removal: session.removal,
-      lead: session.lead,
-      leadAvailable:
-        payload !== null && !payload.pdfViewer && (payload.lead ?? "") !== "",
-      figures: figuresOffer(),
-      capture: session.capture,
-      captured: session.captured,
-      uploading: session.uploading,
-      // Not over a commit, nor for a tab whose PDF is all there is to picture.
-      site:
-        session.committing || payload?.pdfViewer === true ? null : session.site,
-      thin,
-      siteSavedOn:
-        session.siteSavedAt === null
-          ? null
-          : formatClipDate(locale, session.siteSavedAt),
-    };
-    apply(popupView(state, m));
+    apply(popupView(popupState(session, locale, m), m));
   }
 
   /** A dead end: nothing more will happen on this page. */
@@ -937,7 +772,7 @@ async function main(): Promise<void> {
       // for good after a declined arXiv fetch.
       session.phase = "ready";
     }
-    // Always, and never through `showPayload`: `extract` paints nothing once
+    // Always, and never through `show`: `extract` paints nothing once
     // its latch is spent, so a second failed fetch on a tab that cannot be
     // injected left the popup on "Fetching…" with no button and no timer left
     // to rescue it.
@@ -1077,7 +912,7 @@ async function main(): Promise<void> {
     }
     // `body` is taken at the click and passed on from here: read again later,
     // a body that arrived mid-way would retag the one already on its way.
-    const offer = figuresOffer();
+    const offer = figuresOffer(session);
     const figures =
       offer?.wanted === true ? (body.payload.scriptFigures ?? []) : [];
     // From here a late body changes nothing (`offer`): the screen describes
