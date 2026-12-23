@@ -542,11 +542,11 @@ cut off after 20 minutes; a healthy one takes about two.
   and links to a larger one, which is a second request that can fail while
   the page is in use. `shipsInPage` (`apps/site/src/lib/page-scripts.ts`, set
   as `assetsInlineLimit` in `astro.config.mjs`) keeps them all inline and
-  leaves every other asset to the default, so `dist/_astro/` holds no `.js`.
-  An `import()` must stay out of such a script, in an `is:inline` one: Vite
-  wraps it in a way that throws once inlined. Unit tests cannot see that, so
-  after changing a page's script, try the built page (`bun run --cwd apps/site
-  build`, then `preview`) in a browser.
+  leaves every other asset to the default. An `import()` must stay out of such
+  a script, in an `is:inline` one: Vite wraps it in a way that throws once
+  inlined. Unit tests cannot see that, so after changing a page's script, try
+  the built page in a browser: `bun run --cwd apps/site build`, then
+  `bun run --cwd apps/site preview`.
 - **Resized images are cached between deploys** (ADR 0049). "Restore resized
   images" brings back `apps/site/.tiro/derivatives` from the newest
   `site-derivatives-*` cache, the build encodes only images it has not seen
