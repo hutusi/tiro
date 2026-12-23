@@ -41,7 +41,7 @@ export interface DroppedAsides {
  * Marks the block Readability chose as its article, the moment it has chosen
  * it (`watchChosenArticle`), so the choice survives what it does afterwards.
  */
-export const CHOSEN_ATTR = "data-tiro-article";
+const CHOSEN_ATTR = "data-tiro-article";
 
 /** The score Readability left on `element`, or `null` if it scored none. */
 function readabilityScore(element: Element): number | null {
