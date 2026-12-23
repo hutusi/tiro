@@ -24,7 +24,7 @@ import { createLeadRepair } from "./lead.ts";
 import { apply, localize } from "./paint.ts";
 import { createPageReader } from "./reader.ts";
 import { createRemoval } from "./removal.ts";
-import { createSession, type PopupContext } from "./session.ts";
+import { createSession, type PageTab, type PopupContext } from "./session.ts";
 import { createSiteSaving } from "./site.ts";
 import { popupState } from "./state.ts";
 import { articleUrl, popupView, vaultFileUrl } from "./view.ts";
@@ -32,6 +32,76 @@ import { articleUrl, popupView, vaultFileUrl } from "./view.ts";
 el.options.addEventListener("click", () => {
   void chrome.runtime.openOptionsPage();
 });
+
+/**
+ * The tab the popup opened on, or null for one that cannot be clipped: not a
+ * web page, or not one Chrome will say the address of.
+ */
+async function openedOn(): Promise<PageTab | null> {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  // A "!" that a popup closed mid-clip left on this tab's button (ADR 0045)
+  // has done its job: the reader opened Tiro here.
+  if (tab?.id !== undefined) {
+    const title = chrome.runtime.getManifest().action?.default_title ?? "";
+    void Promise.all([
+      chrome.action.setBadgeText({ tabId: tab.id, text: "" }),
+      chrome.action.setTitle({ tabId: tab.id, title }),
+    ]).catch(() => {});
+  }
+  if (
+    tab?.id === undefined ||
+    tab.url === undefined ||
+    !/^https?:/.test(tab.url)
+  ) {
+    return null;
+  }
+  return { id: tab.id, url: tab.url };
+}
+
+/** The tab as a Tiro page, or null for an ordinary one — including any page
+ * the marker cannot be read from, which then clips exactly as before. */
+async function detectTiroPage(tab: PageTab): Promise<TiroPage | null> {
+  try {
+    const [injection] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: readTiroMarker,
+    });
+    return parseTiroPage(injection?.result);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Go on once the disclosure has been accepted: now, if it was before.
+ *
+ * The page is read to build the preview, which happens before the Clip
+ * click — so the disclosure has to gate the extraction itself, not the
+ * upload. A store listing or privacy page does not satisfy this; the consent
+ * has to be in the product UI and has to be an explicit action.
+ */
+async function onceDisclosed(goOn: () => Promise<void>): Promise<void> {
+  if (!needsDisclosure(await loadDisclosure())) {
+    await goOn();
+    return;
+  }
+  el.disclosure.hidden = false;
+  // Hide the (disabled) clip button meanwhile, so the panel's Continue is the
+  // only button on screen and cannot be mistaken for it.
+  el.clip.hidden = true;
+  el.accept.addEventListener(
+    "click",
+    () => {
+      void (async () => {
+        await acceptDisclosure(new Date().toISOString());
+        el.disclosure.hidden = true;
+        el.clip.hidden = false;
+        await goOn();
+      })();
+    },
+    { once: true },
+  );
+}
 
 async function main(): Promise<void> {
   if (__DEV_FIXTURES__) {
@@ -74,8 +144,6 @@ async function main(): Promise<void> {
   const removal = createRemoval(context, repaint);
   const collections = createCollections(context, removal);
 
-  if (configured) await collections.open();
-
   /** The only place the DOM is written once the popup is running. */
   function render(): void {
     apply(popupView(popupState(session, locale, m), m));
@@ -88,69 +156,54 @@ async function main(): Promise<void> {
     render();
   }
 
-  if (!configured) render();
-
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  // A "!" that a popup closed mid-clip left on this tab's button (ADR 0045)
-  // has done its job: the reader opened Tiro here.
-  if (tab?.id !== undefined) {
-    const title = chrome.runtime.getManifest().action?.default_title ?? "";
-    void Promise.all([
-      chrome.action.setBadgeText({ tabId: tab.id, text: "" }),
-      chrome.action.setTitle({ tabId: tab.id, title }),
-    ]).catch(() => {});
+  /** Paint whichever mode the popup is in. After a clip that is both: the
+   * clip's view, and the collections offered under it. */
+  function repaint(): void {
+    if (!collections.onTiroPage()) render();
+    if (collections.shown()) collections.paint();
   }
-  if (
-    tab?.id === undefined ||
-    tab.url === undefined ||
-    !/^https?:/.test(tab.url)
-  ) {
+
+  if (configured) await collections.open();
+  else render();
+
+  const tab = await openedOn();
+  if (tab === null) {
     block(m.cannotClip);
     return;
   }
-  const tabId = tab.id;
-  const tabUrl = tab.url;
-  const page = { id: tabId, url: tabUrl };
-  const capture = createFigureCapture(context, page);
-  const reader = createPageReader(context, page, capture);
-  const site = createSiteSaving(context, tabId, removal, collections);
+  const capture = createFigureCapture(context, tab);
+  const reader = createPageReader(context, tab, capture);
+  const site = createSiteSaving(context, tab.id, removal, collections);
   const lead = createLeadRepair(context, removal, site);
-  listenForClip(context, tabId, { removal, collections, site, capture });
+  listenForClip(context, tab.id, { removal, collections, site, capture });
 
-  // Best-effort state from the local clip record. Slug derivation and the
-  // lookup are both local, but they still wait for an accepted disclosure so
-  // the popup does nothing at all before consent. Awaiting the lookup before
-  // extraction means the clip-result listener always sees it settled. The
-  // clip flow's own GitHub lookup stays the authority on overwrite-vs-create.
-
-  /** The tab as a Tiro page, or null for an ordinary one — including any page
-   * the marker cannot be read from, which then clips exactly as before. */
-  async function detectTiroPage(): Promise<TiroPage | null> {
-    try {
-      const [injection] = await chrome.scripting.executeScript({
-        target: { tabId },
-        func: readTiroMarker,
-      });
-      return parseTiroPage(injection?.result);
-    } catch {
-      return null;
-    }
-  }
-
-  async function prepare(): Promise<void> {
+  await onceDisclosed(async () => {
     // Before anything is read for a preview. On a Tiro page the popup edits
     // collections instead of clipping, and recognizing one takes two DOM reads
     // in the tab — the same page read the disclosure already covers.
-    if (configured) {
-      const page = await detectTiroPage();
-      if (page !== null) {
-        collections.enter(page);
-        return;
-      }
+    const tiroPage = configured ? await detectTiroPage(tab) : null;
+    if (tiroPage !== null) {
+      collections.enter(tiroPage);
+      return;
     }
     reader.begin();
+    await recallClips(tab.url);
+    if (configured) site.offer();
+    await reader.read();
+  });
+
+  /**
+   * What this machine remembers of the page.
+   *
+   * Best-effort state from the local clip record. Slug derivation and the
+   * lookup are both local, but they still wait for an accepted disclosure so
+   * the popup does nothing at all before consent. Awaiting the lookup before
+   * extraction means the clip-result listener always sees it settled. The
+   * clip flow's own GitHub lookup stays the authority on overwrite-vs-create.
+   */
+  async function recallClips(url: string): Promise<void> {
     try {
-      const slug = await slugForUrl(tabUrl);
+      const slug = await slugForUrl(url);
       session.clippedAt = await lastClippedAt(config, slug);
       if (session.clippedAt !== null) {
         removal.offer(slug);
@@ -167,42 +220,7 @@ async function main(): Promise<void> {
     } catch {
       session.clippedAt = null;
     }
-    if (configured) site.offer();
-    await reader.read();
   }
-
-  /** Paint whichever mode the popup is in. After a clip that is both: the
-   * clip's view, and the collections offered under it. */
-  function repaint(): void {
-    if (!collections.onTiroPage()) render();
-    if (collections.shown()) collections.paint();
-  }
-
-  // The page is read to build the preview, which happens before the Clip
-  // click — so the disclosure has to gate the extraction itself, not the
-  // upload. A store listing or privacy page does not satisfy this; the consent
-  // has to be in the product UI and has to be an explicit action.
-  if (needsDisclosure(await loadDisclosure())) {
-    el.disclosure.hidden = false;
-    // Hide the (disabled) clip button meanwhile, so the panel's Continue is the
-    // only button on screen and cannot be mistaken for it.
-    el.clip.hidden = true;
-    el.accept.addEventListener(
-      "click",
-      () => {
-        void (async () => {
-          await acceptDisclosure(new Date().toISOString());
-          el.disclosure.hidden = true;
-          el.clip.hidden = false;
-          await prepare();
-        })();
-      },
-      { once: true },
-    );
-    return;
-  }
-
-  await prepare();
 }
 
 void main();
