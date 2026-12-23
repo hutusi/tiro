@@ -14,6 +14,15 @@ numbers carry on unbroken.
 
 ## [Unreleased]
 
+### Added
+
+- **What a page keeps in its closed tabs is clipped with it** (ADR 0059). Only
+  the tab that was open used to be saved, with no sign there had been others:
+  the Opus 5.6 launch page lost two benchmark tables of three. Each tab now
+  comes under its own name. Tabs that hold only a customer's quotation are
+  left out, and a chart in a closed tab is a link and its caption rather than
+  a picture. An article already saved gains its tabs when it is clipped again.
+
 ### Fixed
 
 - **What you type while the search page is still arriving is kept.** On a slow

@@ -193,6 +193,15 @@ flowchart LR
    dropped. A chart nothing can be said for is still deleted, so its labels
    never arrive as one run of glyphs.
 
+   What a page keeps in its closed tabs is part of the article too (ADR 0059),
+   though Readability drops what a page hides. A page that has any is clipped
+   twice: as it stands, and as a copy with the tabs opened
+   (`packages/clip/src/dom/closed-tabs.ts`), each under its own name. The
+   second is taken only if it is the first with tabs added, so a tab can never
+   change what Readability chooses as the article. A tab that is one customer's
+   quotation stays closed, and a chart in an opened tab is described but not
+   offered for a picture, since it is not on screen.
+
    A video becomes its still, linked to where it plays: a `<video>` its
    poster and file, and an embedded player Readability keeps (YouTube, Vimeo…)
    its thumbnail and watch page, `[![label](still)](watch)` (ADR 0040).
