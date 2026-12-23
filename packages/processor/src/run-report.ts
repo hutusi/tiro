@@ -1,5 +1,6 @@
 import { appendFileSync } from "node:fs";
-import { type PipelineReport, PROVIDER_FAILURE_LIMIT } from "./pipeline.ts";
+import { PROVIDER_FAILURE_LIMIT } from "./pipeline.ts";
+import type { PipelineReport } from "./run-context.ts";
 
 /**
  * How many outcomes of a run will not fix themselves by waiting (ADR 0032).

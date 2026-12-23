@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { PipelineReport } from "../src/pipeline.ts";
+import type { PipelineReport } from "../src/run-context.ts";
 import {
   failureCount,
   formatRunSummary,
