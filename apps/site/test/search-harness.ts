@@ -111,6 +111,25 @@ export interface PageOptions {
   broken?: "import" | "options" | "init";
   /** Hold Pagefind's import until `ready()`. */
   slow?: boolean;
+  /** What the reader has left in the box by the time the page's script runs:
+   * `""` when they typed and erased. */
+  typed?: string;
+  /** They got there before even the script beside the box. */
+  early?: boolean;
+}
+
+/** The script beside the box, which puts the address's query in it. */
+function boxScript(): string {
+  const page = readFileSync(
+    new URL("../src/pages/search.astro", import.meta.url),
+    "utf8",
+  );
+  const body =
+    /<input\s+id="q"[^>]*\/>[\s\S]*?<script is:inline>([\s\S]*?)<\/script>/.exec(
+      page,
+    )?.[1];
+  if (!body?.includes('getElementById("q")')) throw new Error("no box script");
+  return body;
 }
 
 function script(): string {
@@ -126,7 +145,14 @@ function script(): string {
 }
 
 export function openSearch(options: PageOptions = {}) {
-  const { tags = [], search = "", broken, slow = false } = options;
+  const {
+    tags = [],
+    search = "",
+    broken,
+    slow = false,
+    typed,
+    early = false,
+  } = options;
   const window = new Window({ url: `https://tiro.ainaive.com/search/` });
   const document = window.document;
   document.body.innerHTML = MARKUP;
@@ -180,6 +206,21 @@ export function openSearch(options: PageOptions = {}) {
     },
   };
 
+  const box = document.getElementById("q") as unknown as HTMLInputElement;
+  // A default leaves the cursor at the start in a browser, and at the end in
+  // happy-dom, which would hide a page that forgets to move it.
+  Object.defineProperty(box, "defaultValue", {
+    set: (value: string) => {
+      box.setAttribute("value", value);
+      box.setSelectionRange(0, 0);
+    },
+  });
+  const type = () => {
+    if (typed !== undefined) box.value = typed;
+  };
+  if (early) type();
+  new Function("document", "location", boxScript())(document, location);
+  if (!early) type();
   new Function(
     "TAGS",
     "T",

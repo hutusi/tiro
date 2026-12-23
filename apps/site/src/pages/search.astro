@@ -55,6 +55,23 @@ const notice = import.meta.env.DEV ? t.devNotice : t.unavailable;
         autofocus
         placeholder={t.placeholder}
       />
+      <!-- Beside the box, so a query in the address is in it as the page
+      arrives. What the box holds from here on is the reader's: the page's own
+      script comes last, and searches for whatever that is by then. -->
+      <script is:inline>
+        {
+          const q = new URLSearchParams(location.search).get("q");
+          const box = document.getElementById("q");
+          if (q) {
+            // Not `value`: the reader may already have typed, or typed and
+            // erased, and a default gives way to that.
+            box.defaultValue = q;
+            // It leaves the cursor at the start, where typing on would put
+            // new letters before the query.
+            if (box.value === q) box.setSelectionRange(q.length, q.length);
+          }
+        }
+      </script>
       <button type="button" id="q-clear" aria-label={t.clear} hidden>
         <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
           <path
@@ -640,10 +657,6 @@ const notice = import.meta.env.DEV ? t.devNotice : t.unavailable;
       }
     });
 
-    const q = new URLSearchParams(location.search).get("q");
-    if (q) {
-      input.value = q;
-      search();
-    }
+    if (input.value !== "") search();
   }
 </script>

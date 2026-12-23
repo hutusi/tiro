@@ -53,9 +53,43 @@ describe("opening the page", () => {
     const page = openSearch({ tags: MANY, search: "?q=ai1" });
     await settle();
     expect(page.input.value).toBe("ai1");
+    // At the end, so typing on adds to the query.
+    expect(page.input.selectionStart).toBe(3);
     expect(page.searches.map((search) => search.term)).toEqual(["ai1"]);
     expect(page.chips()[0]?.mark).toBe("ai1");
     expect(page.showing()).toContain("q-clear");
+  });
+});
+
+// The box is on the page before its scripts are, first the one beside it and
+// then the page's own, so a reader can be typing before either.
+describe.each([
+  { when: "before the page's script runs", early: false },
+  { when: "before even the script beside the box", early: true },
+])("typing $when", ({ early }) => {
+  test("what was typed is searched for", async () => {
+    const page = openSearch({ tags: MANY, typed: "ai2", early });
+    await settle();
+    expect(page.searches.map((search) => search.term)).toEqual(["ai2"]);
+    expect(page.chips()[0]?.mark).toBe("ai2");
+    expect(page.showing()).toContain("q-clear");
+  });
+
+  test("what was typed wins over a query in the address", async () => {
+    const search = "?q=ai1";
+    const page = openSearch({ tags: MANY, search, typed: "ai2", early });
+    await settle();
+    expect(page.input.value).toBe("ai2");
+    expect(page.searches.map((search) => search.term)).toEqual(["ai2"]);
+  });
+
+  test("a box typed in and erased stays empty", async () => {
+    const search = "?q=ai1";
+    const page = openSearch({ tags: MANY, search, typed: "", early });
+    await settle();
+    expect(page.input.value).toBe("");
+    expect(page.searches).toEqual([]);
+    expect(page.showing()).toEqual(["tag-matches"]);
   });
 });
 
