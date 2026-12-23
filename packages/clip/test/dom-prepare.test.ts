@@ -3,18 +3,18 @@ import { Readability } from "@mozilla/readability";
 import { isPullQuoteBlock, PULL_QUOTE_MARK, splitBlocks } from "@tiro/shared";
 import { Window } from "happy-dom";
 import { clipPage } from "../src/clip-page.ts";
+import { placeAnchorsIn } from "../src/dom/anchors.ts";
+import { dropAppendedAsides } from "../src/dom/asides.ts";
+import { foldFiguresIn } from "../src/dom/figures.ts";
 import {
   ANCHOR_ATTR,
   CODE_LANG_ATTR,
   MATH_ATTR,
   PULL_QUOTE_ATTR,
 } from "../src/dom/markers.ts";
+import { keepMediaBoxesThroughCleanup } from "../src/dom/media-boxes.ts";
 import {
-  dropAppendedAsides,
   figureHosts,
-  foldFiguresIn,
-  keepMediaBoxesThroughCleanup,
-  placeAnchorsIn,
   prepareForClipping,
   scriptFiguresIn,
   videosAsPostersIn,

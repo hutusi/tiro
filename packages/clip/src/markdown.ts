@@ -4,9 +4,10 @@
 /// <reference path="./turndown-plugin-gfm.d.ts" />
 import { gfm } from "@joplin/turndown-plugin-gfm";
 import TurndownService from "turndown";
+import { anchorReplacement } from "./dom/anchors.ts";
 import { MATH_ATTR } from "./dom/markers.ts";
 import { mathTurndownRule } from "./dom/math.ts";
-import { anchorReplacement, pullQuoteTurndownRule } from "./dom-prepare.ts";
+import { pullQuoteTurndownRule } from "./dom/pull-quotes.ts";
 
 export interface MarkdownResult {
   markdown: string;
