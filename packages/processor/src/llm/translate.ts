@@ -348,41 +348,12 @@ export async function translateBlocks(
   // such blocks out of 364 used to reject the whole article, and no prompt can
   // fix a source that means something other than it looks like.
   let reverted = 0;
-  const mathOf = (text: string): string =>
-    mathRanges(text, { singleDollar: singleDollarMath })
-      .filter((r) => r.terminated)
-      .map((r) => r.value)
-      .sort()
-      .join("\u0000");
-  const codeOf = (text: string): string =>
-    codeRanges(text)
-      .map((r) => r.value)
-      .join("\u0000");
   const finalText = blocks.map((b, i) => {
     const candidate = translated[i] || b.text;
     if (candidate === b.text) return b.text;
-    const reparsed = splitBlocks(candidate);
-    if (reparsed.length !== 1 || reparsed[0]?.type !== b.type) {
-      reverted += 1;
-      return b.text;
-    }
-    // Masking means the formulas should come back untouched; a difference here
-    // is the model having invented or destroyed one — most plausibly by
-    // dropping the backslash from an escaped `\$`, which would turn a price
-    // into a formula in the translated pane alone.
-    if (mathOf(candidate) !== mathOf(b.text)) {
-      reverted += 1;
-      return b.text;
-    }
-    // The same for code inside a list item or a quote, which is masked on the
-    // way out — so a difference is a model that dropped a token and wrote its
-    // own, or a translation resumed from a checkpoint written before code was
-    // masked. Either way the block's code is no longer the source's.
-    if (codeOf(candidate) !== codeOf(b.text)) {
-      reverted += 1;
-      return b.text;
-    }
-    return candidate;
+    if (matchesSource(candidate, b, singleDollarMath)) return candidate;
+    reverted += 1;
+    return b.text;
   });
   if (reverted > 0) {
     log(
@@ -406,4 +377,34 @@ export async function translateBlocks(
     return null;
   }
   return zhBody;
+}
+
+/** Whether a translated block still has its source's shape, math and code. */
+function matchesSource(
+  candidate: string,
+  source: Block,
+  singleDollar: boolean,
+): boolean {
+  const reparsed = splitBlocks(candidate);
+  if (reparsed.length !== 1 || reparsed[0]?.type !== source.type) return false;
+  // Masking means the formulas should come back untouched; a difference here
+  // is the model having invented or destroyed one — most plausibly by
+  // dropping the backslash from an escaped `\$`, which would turn a price
+  // into a formula in the translated pane alone.
+  const mathOf = (text: string): string =>
+    mathRanges(text, { singleDollar })
+      .filter((r) => r.terminated)
+      .map((r) => r.value)
+      .sort()
+      .join("\u0000");
+  if (mathOf(candidate) !== mathOf(source.text)) return false;
+  // The same for code inside a list item or a quote, which is masked on the
+  // way out — so a difference is a model that dropped a token and wrote its
+  // own, or a translation resumed from a checkpoint written before code was
+  // masked. Either way the block's code is no longer the source's.
+  const codeOf = (text: string): string =>
+    codeRanges(text)
+      .map((r) => r.value)
+      .join("\u0000");
+  return codeOf(candidate) === codeOf(source.text);
 }
