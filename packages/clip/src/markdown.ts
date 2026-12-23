@@ -34,7 +34,7 @@ export function escapeLiteralDollars(text: string): string {
   return text.replace(/\$/g, () => "\\$");
 }
 
-/** True when the HTML still contains formulas recovered by dom-prepare. */
+/** True when the HTML still contains formulas `normalizeMath` recovered. */
 export function containsMathMarker(html: string): boolean {
   return html.includes(`${MATH_ATTR}=`);
 }

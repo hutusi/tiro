@@ -2,8 +2,9 @@
  * What Readability would do with an element, answered before it is asked.
  *
  * Copied out of `Readability.js` rather than imported, because it exports none
- * of it. Every pass that has to predict one of its verdicts reads it here, so a
- * Readability upgrade has one file to be checked against.
+ * of it. Here are the rules more than one pass reads. A rule only one pass
+ * needs stays beside it, so checking a Readability upgrade means searching
+ * `src/` for its name, not reading this file alone.
  */
 
 import { classListOf } from "./helpers.ts";

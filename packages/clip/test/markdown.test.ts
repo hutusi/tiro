@@ -4,7 +4,7 @@ import { Window } from "happy-dom";
 import { prepareForClipping } from "../src/dom-prepare.ts";
 import { htmlToMarkdown } from "../src/markdown.ts";
 
-/** Scoped window, matching dom-prepare.test.ts — no global `document` leak. */
+/** Scoped window, matching helpers.ts — no global `document` leak. */
 function clip(html: string): string {
   const window = new Window();
   window.document.body.innerHTML = html;

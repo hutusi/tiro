@@ -5,7 +5,7 @@ import { htmlToMarkdown } from "../src/markdown.ts";
 import { docFrom, prepare } from "./helpers.ts";
 
 describe("markdown produced end to end", () => {
-  /** The same conversion clipper.ts runs, not a re-creation of it. */
+  /** The same conversion `clipPage` runs, not a re-creation of it. */
   function toMarkdown(html: string): string {
     const doc = docFrom(html);
     prepareForClipping(doc);

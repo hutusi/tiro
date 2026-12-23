@@ -125,9 +125,10 @@ flowchart LR
    the tab shows. The site sets a thread's quotes as rails rather than
    citations, keyed on the article's `domain`.
 
-   The repair pass (`packages/clip/src/dom-prepare.ts`) runs on a clone
-   *before* Readability, which prunes low-text subtrees it cannot be asked to
-   give back. It recovers each formula's LaTeX source (KaTeX/MathJax
+   The repair pass runs on a clone *before* Readability, which prunes low-text
+   subtrees it cannot be asked to give back. `packages/clip/src/dom-prepare.ts`
+   is the order its steps run in, and each step is a module under
+   `packages/clip/src/dom/`. It recovers each formula's LaTeX source (KaTeX/MathJax
    annotation, then arXiv's `<math alttext>`, then MathJax v2's
    `math/tex` script), deletes the visual duplicate, escapes literal dollars so
    the recovered delimiters are the only bare ones left, and records `has_math`;
@@ -643,7 +644,8 @@ helpers, and the `tiro.yml` config schema. Key invariants:
   whole sections of its launch pages, prose and charts alike, because the
   gallery fix had rescued only boxes of pictures. The remedy each time is to
   hand Readability a DOM it judges correctly, never to re-derive its rules —
-  see `dom-prepare.ts`. Mind that a class's weight decides two things: which
+  see `packages/clip/src/dom/media-boxes.ts` and `code-wrappers.ts` beside it.
+  Mind that a class's weight decides two things: which
   boxes clean-up deletes, and, before that, which part of the page is the
   article (`_initializeNode` adds it to every candidate's score). The fourth
   is therefore repaired *after* Readability chooses its article, in a hook on

@@ -89,7 +89,7 @@
  *    `unwrapMediaWrappers` exists for a failure this sweep reports as
  *    byte-identical, because no vault page wraps a lone figure in a sidebar. It
  *    finds corpus regressions; it is not a safety argument, and adversarial
- *    shapes belong in `test/dom-prepare.test.ts`.
+ *    shapes belong in that repair's test under `packages/clip/test/dom/`.
  */
 
 import { existsSync } from "node:fs";

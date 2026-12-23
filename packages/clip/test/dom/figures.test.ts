@@ -8,7 +8,7 @@ import { htmlToMarkdown } from "../../src/markdown.ts";
 import { prepare } from "../helpers.ts";
 
 describe("figure captions (ADR 0011)", () => {
-  /** Prepared, then folded — the order clipper.ts runs them in. */
+  /** Prepared, then folded — the order `clipPage` runs them in. */
   function clipHtml(html: string): string {
     const { doc, html: prepared } = prepare(html);
     return foldFiguresIn(prepared, doc);
@@ -109,7 +109,7 @@ describe("figure captions (ADR 0011)", () => {
 });
 
 describe("figure captions — what must never be folded", () => {
-  /** Prepared, then folded — the order clipper.ts runs them in. */
+  /** Prepared, then folded — the order `clipPage` runs them in. */
   function clipHtml(html: string): string {
     const { doc, html: prepared } = prepare(html);
     return foldFiguresIn(prepared, doc);

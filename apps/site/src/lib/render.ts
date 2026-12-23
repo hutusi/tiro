@@ -131,7 +131,7 @@ function isBreak(node: ElementContent): boolean {
 /**
  * An image, or the link wrapping one — what a figure's picture looks like.
  *
- * The clipper's `pictureOf` in `apps/extension/src/dom-prepare.ts` draws this
+ * The clipper's `pictureOf` in `packages/clip/src/dom/figures.ts` draws this
  * same line and declines to fold anything this would not accept. Loosening it
  * here without loosening that would caption ordinary prose: a paragraph opening
  * with an icon link — `[![icon](i.png) Read more](url) and then prose.` — is
