@@ -256,16 +256,16 @@ function isTimeout(error: unknown): boolean {
   );
 }
 
-/**
- * Minimal OpenAI-compatible chat-completions client. One POST shape is all
- * the pipeline needs, so no SDK dependency (ADR 0004).
- */
 /** One signal from two, when there are two. `AbortSignal.any` allocates, so the
  * common case of no caller signal keeps the client's own. */
 function abortWith(own: AbortSignal, caller?: AbortSignal): AbortSignal {
   return caller === undefined ? own : AbortSignal.any([own, caller]);
 }
 
+/**
+ * Minimal OpenAI-compatible chat-completions client. One POST shape is all
+ * the pipeline needs, so no SDK dependency (ADR 0004).
+ */
 export function createChatClient(options: ChatClientOptions): ChatFn {
   const {
     baseUrl,

@@ -810,7 +810,6 @@ async function writePairAtomically(
   }
 }
 
-/** Frontmatter is YAML, not markdown — repair the body and leave it alone. */
 /** The article's own url, or undefined when the frontmatter cannot be read —
  * a repair must never fail because it could not learn its context. */
 function articleUrlOf(indexText: string): string | undefined {
@@ -821,6 +820,7 @@ function articleUrlOf(indexText: string): string | undefined {
   }
 }
 
+/** Frontmatter is YAML, not markdown — repair the body and leave it alone. */
 function repairFile(text: string, context: RepairContext): string {
   const end = frontmatterLength(text);
   if (end === null) return repairBody(text, context);

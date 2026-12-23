@@ -244,19 +244,6 @@ function inReadingOrder(
   return out;
 }
 
-/**
- * Runs into lines, in the order the document emits them.
- *
- * Deliberately *not* sorted by height. A PDF's content stream already carries
- * reading order — for a two-column paper it emits the left column top to
- * bottom and then the right — and sorting by `y` interleaves the two, which is
- * exactly what pdf.js's own `extractText` avoids by leaving the order alone.
- * Sorting produced "Left column first Right column first" on one line and made
- * the page read as nonsense.
- *
- * Only the runs *within* a line are ordered, by x, since a line's pieces can be
- * emitted out of order when the font changes mid-sentence.
- */
 /** What a footnote or reference mark is made of. */
 const MARK_TEXT = /^[0-9*†‡§¶]{1,3}$/u;
 
@@ -300,6 +287,19 @@ function onLine(
   return false;
 }
 
+/**
+ * Runs into lines, in the order the document emits them.
+ *
+ * Deliberately *not* sorted by height. A PDF's content stream already carries
+ * reading order — for a two-column paper it emits the left column top to
+ * bottom and then the right — and sorting by `y` interleaves the two, which is
+ * exactly what pdf.js's own `extractText` avoids by leaving the order alone.
+ * Sorting produced "Left column first Right column first" on one line and made
+ * the page read as nonsense.
+ *
+ * Only the runs *within* a line are ordered, by x, since a line's pieces can be
+ * emitted out of order when the font changes mid-sentence.
+ */
 function toLines(layout: PdfLayout): Line[] {
   const sorted = inReadingOrder(layout.items, layout.bodySize);
   const lines: Line[] = [];

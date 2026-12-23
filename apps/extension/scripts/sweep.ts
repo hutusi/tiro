@@ -174,16 +174,6 @@ interface Counts {
   anchors_live: number;
 }
 
-/**
- * Count images, and the paragraphs shaped like a folded figure (ADR 0011).
- *
- * Both come from the markdown parser via `@tiro/shared`, and nothing here reads
- * the text by line any more. Every version of this counter that did was wrong
- * in a way the vault happened not to expose: a regex over `[^\]]` missed the
- * escaped alt text the clipper really emits, a fence check by line shape missed
- * four-backtick and blockquoted fences, and splitting on `\n` left a `\r` that
- * made every folded caption in a CRLF document invisible.
- */
 /** Our own emission, matched exactly (ADR 0024). */
 const ANCHOR_SPAN = /<span id="([^"]+)"><\/span>/g;
 
@@ -206,6 +196,16 @@ export function isReplayable(article: {
   return article.frontmatter.tiro.source_media !== "pdf";
 }
 
+/**
+ * Count images, and the paragraphs shaped like a folded figure (ADR 0011).
+ *
+ * Both come from the markdown parser via `@tiro/shared`, and nothing here reads
+ * the text by line any more. Every version of this counter that did was wrong
+ * in a way the vault happened not to expose: a regex over `[^\]]` missed the
+ * escaped alt text the clipper really emits, a fence check by line shape missed
+ * four-backtick and blockquoted fences, and splitting on `\n` left a `\r` that
+ * made every folded caption in a CRLF document invisible.
+ */
 export function countMarkdown(markdown: string): Counts {
   // Inline HTML reaches mdast as one node per *tag*, so an anchor is two
   // adjacent nodes and no single range holds all of it. Matching the emission

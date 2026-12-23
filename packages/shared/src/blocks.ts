@@ -670,23 +670,6 @@ function visitPositioned(
 }
 
 /**
- * Make a block's math render the way `splitBlocks` classified it.
- *
- * Two disagreements are possible between the contract's view of a block and
- * what a renderer re-parsing that block alone would decide:
- *
- * - A `$$` fence that never closed is prose (see `splitBlocks`), but a
- *   renderer given the block on its own would still read it as math running to
- *   the end and print one red error. Escaping the fence says what the block is.
- * - `$$E = mc^2$$` on a single line is *inline* math to micromark, which needs
- *   the fences on their own lines for a display block. A paragraph that is
- *   nothing but a formula in doubled delimiters means display, and rendering it
- *   inline loses the centring and the overflow box a wide formula needs.
- *
- * Renderers only. This rewrites text, so it must never touch what
- * `splitBlocks` slices or the byte-identity contract breaks.
- */
-/**
  * Escaping the outermost unclosed opener and parsing again is what discovers a
  * formula the fence had swallowed, so it is worth doing for real content, where
  * a cascade is one or two deep. It costs a parse per step though, and a block
@@ -1000,6 +983,23 @@ function escapeRemainingOpeners(
   return out;
 }
 
+/**
+ * Make a block's math render the way `splitBlocks` classified it.
+ *
+ * Two disagreements are possible between the contract's view of a block and
+ * what a renderer re-parsing that block alone would decide:
+ *
+ * - A `$$` fence that never closed is prose (see `splitBlocks`), but a
+ *   renderer given the block on its own would still read it as math running to
+ *   the end and print one red error. Escaping the fence says what the block is.
+ * - `$$E = mc^2$$` on a single line is *inline* math to micromark, which needs
+ *   the fences on their own lines for a display block. A paragraph that is
+ *   nothing but a formula in doubled delimiters means display, and rendering it
+ *   inline loses the centring and the overflow box a wide formula needs.
+ *
+ * Renderers only. This rewrites text, so it must never touch what
+ * `splitBlocks` slices or the byte-identity contract breaks.
+ */
 export function normalizeBlockMath(text: string): string {
   // Most blocks have no dollar at all; skip parsing them twice over.
   if (!text.includes("$")) return text;

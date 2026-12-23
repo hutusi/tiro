@@ -133,8 +133,6 @@ export async function loadVaultConfig(vaultDir: string): Promise<TiroConfig> {
   return parseTiroConfig(await Bun.file(`${vaultDir}/config/tiro.yml`).text());
 }
 
-/** Process every pending article in the vault. Each stage is idempotent, so
- * a crashed or retried run just continues where the marker scan says. */
 /**
  * A failed summarization must not overwrite a better summary the article
  * already had.
@@ -309,6 +307,8 @@ function isBetterSummary(candidate: string, incumbent: string): boolean {
 /** `excerptFallback`'s signature; nothing model-written in the vault ends so. */
 const ENDS_IN_ELLIPSIS = /(?:\.{2,}|…+)["'」』”’）)】\]]?$/u;
 
+/** Process every pending article in the vault. Each stage is idempotent, so
+ * a crashed or retried run just continues where the marker scan says. */
 export async function runPipeline(
   options: PipelineOptions,
   config: TiroConfig,
@@ -1086,12 +1086,6 @@ async function markPending(
   log(`${article.slug}: forced reprocess deferred, returned to pending`);
 }
 
-/** Housekeeping, like reconciliation below, and never fatal for the same
- * reason: by the time it runs the article is written and recorded, so a throw
- * here would be caught by the caller and rewrite a success into a failure. That
- * is not merely a wrong report — the handler reconciles assets against the
- * pre-download body, which references none of the downloaded files, so every
- * image would be deleted while the committed index.md still points at them. */
 /** Never fatal, for the same reason the discard is not: the article is already
  * written and recorded, and a checkpoint that cannot be saved only costs the
  * next re-clip its shortcut. */
@@ -1106,6 +1100,12 @@ async function flushCheckpointQuietly(
   }
 }
 
+/** Housekeeping, like reconciliation below, and never fatal for the same
+ * reason: by the time it runs the article is written and recorded, so a throw
+ * here would be caught by the caller and rewrite a success into a failure. That
+ * is not merely a wrong report — the handler reconciles assets against the
+ * pre-download body, which references none of the downloaded files, so every
+ * image would be deleted while the committed index.md still points at them. */
 async function discardCheckpointQuietly(
   cacheAbs: string,
   log: (message: string) => void,
@@ -1117,21 +1117,6 @@ async function discardCheckpointQuietly(
   }
 }
 
-/**
- * The body for a PDF article, however its bytes are reachable.
- *
- * Two ways in, one article. A clipped web PDF names a URL the processor can
- * fetch; a document imported off disk cannot be fetched from CI at all, and
- * arrives with its text already extracted (ADR 0027). Both then run the same
- * structure pass, and nothing downstream can tell which happened.
- *
- * The branch is taken from the URL scheme rather than a field of its own.
- * This codebase refuses inference as a rule — `source_media` exists because a
- * `.pdf` URL proves nothing — and the exception is argued in ADR 0027: a
- * scheme does not hint at fetchability, it decides it, since `fetchPdf` speaks
- * http(s) and nothing else. A second field would restate that and could
- * contradict it.
- */
 /**
  * The stub's frontmatter with what the fetched page said about itself: its
  * title, excerpt and author, whether it holds math, and where it was actually
@@ -1210,6 +1195,21 @@ async function settleRefusal(
   log(`${article.slug}: settled without a body, not retried: ${reason}`);
 }
 
+/**
+ * The body for a PDF article, however its bytes are reachable.
+ *
+ * Two ways in, one article. A clipped web PDF names a URL the processor can
+ * fetch; a document imported off disk cannot be fetched from CI at all, and
+ * arrives with its text already extracted (ADR 0027). Both then run the same
+ * structure pass, and nothing downstream can tell which happened.
+ *
+ * The branch is taken from the URL scheme rather than a field of its own.
+ * This codebase refuses inference as a rule — `source_media` exists because a
+ * `.pdf` URL proves nothing — and the exception is argued in ADR 0027: a
+ * scheme does not hint at fetchability, it decides it, since `fetchPdf` speaks
+ * http(s) and nothing else. A second field would restate that and could
+ * contradict it.
+ */
 async function pdfBody(
   article: DiscoveredArticle,
   config: TiroConfig,

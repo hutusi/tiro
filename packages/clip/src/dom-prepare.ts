@@ -1336,6 +1336,17 @@ const HIDDEN_AROUND_ATTR = "data-tiro-hidden-around";
  */
 export const RESCUED_ATTR = "data-tiro-rescued";
 
+/** Take both markers off a page that wrote them itself, before anything here
+ * does — `markHiddenMediaBoxes` says why. */
+function clearMediaMarkers(doc: Document): void {
+  for (const stale of Array.from(
+    doc.querySelectorAll(`[${HIDDEN_AROUND_ATTR}], [${RESCUED_ATTR}]`),
+  )) {
+    stale.removeAttribute(HIDDEN_AROUND_ATTR);
+    stale.removeAttribute(RESCUED_ATTR);
+  }
+}
+
 /**
  * Record which boxes saying `media` the page hides, by a class on them or on
  * anything around them short of the body, while their ancestors are still
@@ -1355,15 +1366,6 @@ export const RESCUED_ATTR = "data-tiro-rescued";
  * The body and the root are not asked: a page is being clipped because it is
  * shown.
  */
-function clearMediaMarkers(doc: Document): void {
-  for (const stale of Array.from(
-    doc.querySelectorAll(`[${HIDDEN_AROUND_ATTR}], [${RESCUED_ATTR}]`),
-  )) {
-    stale.removeAttribute(HIDDEN_AROUND_ATTR);
-    stale.removeAttribute(RESCUED_ATTR);
-  }
-}
-
 function markHiddenMediaBoxes(doc: Document): void {
   // Every element whose class says `media`, whatever its tag: Readability
   // turns a sibling it appends into a `<div>` (`_setNodeTag`, which copies
@@ -1508,40 +1510,6 @@ export const pullQuoteTurndownRule: TurndownService.Rule = {
 };
 
 /**
- * Remove an `<svg>` that paints text, so a chart cannot arrive as glyph soup.
- *
- * Turndown has no rule for `<svg>` and does not call it a block, so it keeps
- * walking and emits every text node inside — in document order, with no
- * separators, because SVG lays its labels out by coordinate rather than by
- * flow. A scatter plot's axis ticks, series names and value labels come out as
- * one run: `0123Speedup on an NVIDIA H100 (×)Original implementationChromBPNet
- * (6M)2.1-kb DNA sequence…1.6×1.8×1.4×`. The site renders that as a body
- * paragraph and the processor sends it to the translator, which dutifully
- * translates it.
- *
- * Deleting is the last resort, not the first. Markdown has no element for a
- * chart, but a chart in a figure, or in a box holding nothing but it and its
- * chrome, is described before this runs — a link to it, its label and its
- * caption, and a picture of it when the reader captures one (ADR 0044). What
- * reaches this pass is a chart nothing could be said for, and the only
- * question left is whether its labels are published as prose. Lifting the
- * `<svg>` out as an asset is not the alternative it looks like: the chart that
- * prompted this fills its marks from `var(--chart-*)` tokens defined on an
- * ancestor, so it renders blank without its computed styles inlined.
- *
- * Three things keep this off text that is not debris. It reads `<text>`, the
- * only SVG element that paints glyphs, so `<title>` and `<desc>` — which are
- * accessibility labels — are never a reason to delete anything. It never
- * touches an `<svg>` inside a link, whose text is the link's label. And it
- * requires `SOUP_LABELS` of them, so a single painted label is left alone and
- * converts exactly as it does today; only a chart's worth of them is soup.
- *
- * Must run after `normalizeMath`, which replaces MathJax's rendered SVG with
- * its TeX. MathJax paints with `<path>`, so the scoping above spares it
- * anyway; the ordering is what makes that a guarantee instead of a
- * coincidence.
- */
-/**
  * How many painted labels make an `<svg>` a chart rather than a caption.
  *
  * Measured, not guessed: the seven charts on the article that prompted this
@@ -1593,6 +1561,40 @@ function svgLabel(svg: Element): string {
     .trim();
 }
 
+/**
+ * Remove an `<svg>` that paints text, so a chart cannot arrive as glyph soup.
+ *
+ * Turndown has no rule for `<svg>` and does not call it a block, so it keeps
+ * walking and emits every text node inside — in document order, with no
+ * separators, because SVG lays its labels out by coordinate rather than by
+ * flow. A scatter plot's axis ticks, series names and value labels come out as
+ * one run: `0123Speedup on an NVIDIA H100 (×)Original implementationChromBPNet
+ * (6M)2.1-kb DNA sequence…1.6×1.8×1.4×`. The site renders that as a body
+ * paragraph and the processor sends it to the translator, which dutifully
+ * translates it.
+ *
+ * Deleting is the last resort, not the first. Markdown has no element for a
+ * chart, but a chart in a figure, or in a box holding nothing but it and its
+ * chrome, is described before this runs — a link to it, its label and its
+ * caption, and a picture of it when the reader captures one (ADR 0044). What
+ * reaches this pass is a chart nothing could be said for, and the only
+ * question left is whether its labels are published as prose. Lifting the
+ * `<svg>` out as an asset is not the alternative it looks like: the chart that
+ * prompted this fills its marks from `var(--chart-*)` tokens defined on an
+ * ancestor, so it renders blank without its computed styles inlined.
+ *
+ * Three things keep this off text that is not debris. It reads `<text>`, the
+ * only SVG element that paints glyphs, so `<title>` and `<desc>` — which are
+ * accessibility labels — are never a reason to delete anything. It never
+ * touches an `<svg>` inside a link, whose text is the link's label. And it
+ * requires `SOUP_LABELS` of them, so a single painted label is left alone and
+ * converts exactly as it does today; only a chart's worth of them is soup.
+ *
+ * Must run after `normalizeMath`, which replaces MathJax's rendered SVG with
+ * its TeX. MathJax paints with `<path>`, so the scoping above spares it
+ * anyway; the ordering is what makes that a guarantee instead of a
+ * coincidence.
+ */
 function dropChartSvgs(doc: Document): void {
   for (const svg of Array.from(doc.querySelectorAll("svg"))) {
     if (isChartSvg(svg)) svg.remove();
@@ -3380,34 +3382,6 @@ export function scriptFiguresIn(
 }
 
 /**
- * Fold a `<figure>`'s caption into the same paragraph as its image.
- *
- * Turndown has no figure rule, so `<figure>`/`<figcaption>` convert as two
- * plain blocks: a markdown image, a blank line, then an ordinary paragraph.
- * Nothing downstream can then tell the caption from the article's next
- * sentence — on an academic post a credit line reads as the author's own
- * prose, and 12 of the vault's 32 articles carry figures.
- *
- * Emitting a real `<figure>` was tried and reverted (ADR 0011): markdown
- * cannot express the association, so the rule emitted raw HTML, and raw HTML
- * is opaque to every service this pipeline provides. What markdown *can*
- * express is co-location — one paragraph holding both — which is what this
- * builds. The block stays a single block, so alignment and translation are
- * untouched, and the association cannot desync from the content because it is
- * the content's shape.
- *
- * A `<br>` rather than a bare newline: Turndown collapses whitespace in text
- * nodes, so a newline would leave the caption running on from the image, while
- * a hard break keeps the two legible as separate lines in the raw markdown.
- *
- * Runs after Readability — see `foldFiguresIn`, the exported entry point.
- *
- * Every bail-out below leaves the figure converting exactly as it does today.
- * That is the cheap direction: a figure that keeps reading as loose prose is
- * the defect this fixes, while a fold that guesses wrong drops content off the
- * page or breaks the one-block promise the site and `zh.md` both rely on.
- */
-/**
  * Fold every figure in already-extracted article HTML.
  *
  * Runs **after** Readability, unlike everything else in this file, and that is
@@ -3438,6 +3412,34 @@ export function foldFiguresIn(html: string, doc: Document): string {
   return scratch.body.innerHTML;
 }
 
+/**
+ * Fold a `<figure>`'s caption into the same paragraph as its image.
+ *
+ * Turndown has no figure rule, so `<figure>`/`<figcaption>` convert as two
+ * plain blocks: a markdown image, a blank line, then an ordinary paragraph.
+ * Nothing downstream can then tell the caption from the article's next
+ * sentence — on an academic post a credit line reads as the author's own
+ * prose, and 12 of the vault's 32 articles carry figures.
+ *
+ * Emitting a real `<figure>` was tried and reverted (ADR 0011): markdown
+ * cannot express the association, so the rule emitted raw HTML, and raw HTML
+ * is opaque to every service this pipeline provides. What markdown *can*
+ * express is co-location — one paragraph holding both — which is what this
+ * builds. The block stays a single block, so alignment and translation are
+ * untouched, and the association cannot desync from the content because it is
+ * the content's shape.
+ *
+ * A `<br>` rather than a bare newline: Turndown collapses whitespace in text
+ * nodes, so a newline would leave the caption running on from the image, while
+ * a hard break keeps the two legible as separate lines in the raw markdown.
+ *
+ * Runs after Readability — see `foldFiguresIn`, the exported entry point.
+ *
+ * Every bail-out below leaves the figure converting exactly as it does today.
+ * That is the cheap direction: a figure that keeps reading as loose prose is
+ * the defect this fixes, while a fold that guesses wrong drops content off the
+ * page or breaks the one-block promise the site and `zh.md` both rely on.
+ */
 function foldFigureCaptions(doc: Document): void {
   for (const figure of Array.from(doc.querySelectorAll("figure"))) {
     // A link around the whole figure would swallow the caption:
@@ -3925,6 +3927,8 @@ function attributeValue(raw: string): string | null {
   return /^[^\s'"]*$/.test(value) ? value : null;
 }
 
+const CODE_CHROME_WRAPPERS: ReadonlySet<string> = new Set(["DIV", "SPAN"]);
+
 /**
  * True when `div` holds one code block and nothing but chrome around it.
  *
@@ -3952,8 +3956,6 @@ function attributeValue(raw: string): string | null {
  * it also declines a wrapper holding two code blocks: a side-by-side comparison
  * is a shape, and this pass has no reading of it.
  */
-const CODE_CHROME_WRAPPERS: ReadonlySet<string> = new Set(["DIV", "SPAN"]);
-
 function holdsOnlyCode(div: Element, seen: Set<Element> = new Set()): boolean {
   if (div.getElementsByTagName("pre").length !== 1) return false;
   return isCodeChrome(div, seen);
