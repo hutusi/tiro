@@ -34,11 +34,15 @@ export function articleEntries(vaultDir: string): VaultEntry<ParsedArticle>[] {
 }
 
 /** Every saved site, likewise — except that no `sites/` is no sites, since
- * most vaults start without one. */
+ * most vaults start without one. One that is there and cannot be listed still
+ * throws, or its sites would go unprocessed with nothing to say so. */
 export function siteEntries(vaultDir: string): VaultEntry<ParsedSite>[] {
   try {
     return entries(`${vaultDir}/${SITES_DIR}`, siteRef, parseSite);
-  } catch {
+  } catch (error) {
+    // The scan's own error, not `existsSync` beforehand: that answers false
+    // for a symlink loop or a target it may not reach, too.
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     return [];
   }
 }

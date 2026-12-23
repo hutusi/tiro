@@ -1,5 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { articleEntries, siteEntries } from "../src/vault-walk.ts";
@@ -74,5 +81,16 @@ describe("siteEntries", () => {
 
   test("no sites/ is no sites", () => {
     expect(siteEntries(emptyVault())).toEqual([]);
+  });
+
+  test("a sites/ that cannot be listed throws, rather than reading as none", () => {
+    const file = emptyVault();
+    put(file, "sites", "a file where the directory should be");
+    expect(() => siteEntries(file)).toThrow("ENOTDIR");
+
+    // `existsSync` calls this one missing.
+    const loop = emptyVault();
+    symlinkSync("sites", join(loop, "sites"));
+    expect(() => siteEntries(loop)).toThrow("ELOOP");
   });
 });
