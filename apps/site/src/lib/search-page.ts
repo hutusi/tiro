@@ -274,8 +274,8 @@ export function installSearch(
       offerRetry(id);
       return;
     }
-    more.disabled = false;
     if (id !== request) return;
+    more.disabled = false;
     const items = data.map((body) => resultRow(doc, body, labels.site));
     if (from === 0) list.replaceChildren(...items);
     else list.append(...items);

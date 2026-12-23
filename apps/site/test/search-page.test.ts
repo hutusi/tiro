@@ -325,6 +325,25 @@ describe("an answer that comes late", () => {
     expect(page.titles()).toEqual(["new1"]);
   });
 
+  test("bodies for an older query leave this one's loading button alone", async () => {
+    const page = openSearch();
+    await page.type("a");
+    const old = held(result("old"));
+    await page.last().answer({ results: [old] });
+    await page.type("ab");
+    const next = held(result("next"));
+    await page.last().answer({ results: [...loaded(30, "new"), next] });
+    await page.click("search-more");
+    expect(page.more.disabled).toBe(true);
+    old.release();
+    await settle();
+    expect(page.more.disabled).toBe(true);
+    next.release();
+    await settle();
+    expect(page.titles()).toHaveLength(31);
+    expect(page.more.disabled).toBe(false);
+  });
+
   test("a failure for an older query is not this one's", async () => {
     const page = openSearch();
     await page.type("a");
