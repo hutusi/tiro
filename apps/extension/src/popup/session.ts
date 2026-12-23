@@ -165,6 +165,9 @@ export interface PopupContext {
   readonly session: Session;
   /** Paint what the session now says. */
   render(): void;
+  /** Say why nothing more will happen on this page. `error` is false where
+   * nothing has gone wrong. */
+  block(text: string, error?: boolean): void;
 }
 
 export function createSession(start: {
