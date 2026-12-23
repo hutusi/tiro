@@ -322,11 +322,15 @@ describe("Clip", () => {
 
   test("losing the local record does not call a saved clip failed", async () => {
     const popup = await openPopup({
+      clipped: { "example-com-other-00000000": NOW },
       fail: { "storage.set tiroClipHistory": "quota" },
     });
     await popup.press("clip");
     expect(popup.text("label")).toBe(m.labelSaved);
     expect(popup.shows("collections")).toBe(true);
+    expect(popup.storage.data.tiroClipHistory).toEqual({
+      "o/r#main::example-com-other-00000000": NOW,
+    });
   });
 
   test("tells the worker it is still going while it runs", async () => {

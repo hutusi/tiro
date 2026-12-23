@@ -307,7 +307,7 @@ export async function openPopup(setup: PopupSetup = {}): Promise<PopupHandle> {
     },
     set: (items: Record<string, unknown>) =>
       effect(`storage.set ${Object.keys(items).join(" ")}`, items, () =>
-        local.set(structuredClone(items)),
+        local.set(items),
       ),
   };
 
