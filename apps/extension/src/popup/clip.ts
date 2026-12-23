@@ -48,8 +48,8 @@ export function listenForClip(
     const offer = figuresOffer(session);
     const figures =
       offer?.wanted === true ? (body.payload.scriptFigures ?? []) : [];
-    // From here a late body changes nothing (`offer`): the screen describes
-    // what this Clip commits, through the pictures it takes first.
+    // From here a late body changes nothing (the reader's `offer`): the screen
+    // describes what this Clip commits, through the pictures it takes first.
     session.committing = true;
     session.phase = "clipping";
     if (figures.length > 0) capture.begin(figures.length);

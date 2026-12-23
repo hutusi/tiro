@@ -144,7 +144,7 @@ async function main(): Promise<void> {
   const removal = createRemoval(context, repaint);
   const collections = createCollections(context, removal);
 
-  /** The only place the DOM is written once the popup is running. */
+  /** Paint the page being clipped, from the session. */
   function render(): void {
     apply(popupView(popupState(session, locale, m), m));
   }

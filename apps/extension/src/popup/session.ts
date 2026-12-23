@@ -86,7 +86,8 @@ export interface Session {
    * it. Nothing here outlives the attempt it belongs to.
    */
   attempt: Attempt;
-  /** The publisher's copy is being fetched. Owned by `fetchDocument` alone —
+  /** The publisher's copy is being fetched. Owned by the reader's `fetchDocument`
+   * alone —
    * nothing else may clear a flag describing work still in flight. */
   fetching: boolean;
   /** The injected clipper has reported, or cannot. Set on failure too — a tab
@@ -126,7 +127,8 @@ export interface Session {
    * What this popup's pictures came to, once it has taken them.
    *
    * Also what pins the body: from here the body on screen is the one with the
-   * pictures in, and no later arrival may replace it (`offer`) — so a commit
+   * pictures in, and no later arrival may replace it (the reader's
+   * `offer`) — so a commit
    * that fails is retried with the same pictures, not with links or a second
    * round of scrolling.
    */

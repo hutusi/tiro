@@ -49,7 +49,7 @@ function applyPictures(captured: PopupView["captured"]): void {
   el.picturesList.replaceChildren(...items);
 }
 
-/** Paint a view. The only place the DOM is written after startup. */
+/** Paint the view of the page being clipped, all of it. */
 export function apply(view: PopupView): void {
   el.label.textContent = view.label;
   el.label.dataset.tone = view.labelTone;

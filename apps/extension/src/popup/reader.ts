@@ -131,7 +131,7 @@ export function createPageReader(
 
   let extracted = false;
   async function extract(): Promise<void> {
-    // Idempotent: the arXiv fallbacks reach here after prepare() may already
+    // Idempotent: the arXiv fallbacks reach here after `read` may already
     // have run it, and a second injection would deliver a second clip result.
     if (extracted) return;
     extracted = true;

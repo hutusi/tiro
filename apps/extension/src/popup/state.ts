@@ -58,11 +58,10 @@ export function popupState(
     (hasNothingToClip(payload) ||
       !clipReady(body, policy, session.attempt.resolved, session.tabResolved));
   // Derived here rather than latched by whoever noticed, because the block
-  // would not survive being latched: `settleFetch` ends in `show`,
-  // which sets `phase = "ready"` and clears `problem`, and so does every
-  // late body after it. `render` is the only place the DOM is written once
-  // the popup is running, so one expression covers every path — and reopens
-  // on its own when a retry finally produces the document.
+  // would not survive being latched: every new body sets the phase to ready
+  // and clears the problem, and an attempt that ends with a body on screen
+  // sets it too. This runs after every change, so one expression covers every
+  // path — and reopens on its own when a retry finally produces the document.
   //
   // Never over a commit: a body already on its way to the vault cannot be
   // refused, and repainting a finished clip as blocked would lose what
@@ -71,8 +70,8 @@ export function popupState(
   // Two refusals, the publisher's first: where a fetch failed and the tab
   // holds only a rendering, its sentence says where the document is. The
   // other is a body with nothing in it — derived here, of the body that won,
-  // rather than in `show` of each arrival, so a fetched source body
-  // that turns out empty is refused like an empty tab is.
+  // rather than as each one arrives, so a fetched source body that turns out
+  // empty is refused like an empty tab is.
   const empty =
     !session.committing &&
     !(

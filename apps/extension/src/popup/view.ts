@@ -11,11 +11,12 @@ import { type SiteState, type SiteView, siteView } from "./site-view.ts";
 /**
  * What the popup shows, as a pure function of what it knows.
  *
- * popup.ts owns the async story — the tab, the clipper, the publisher fetch,
- * the upload — and keeps its facts in a `PopupState`. This module turns that into
- * a `PopupView` the DOM can be painted from in one place. Pure, so every state
- * the popup can be in is a test case rather than a page to find in the wild
- * (test/popup-view.test.ts; test/popup.test.ts runs the popup itself).
+ * The features own the async story — the tab, the clipper, the publisher
+ * fetch, the upload — and keep its facts in the `Session`, which state.ts makes
+ * a `PopupState` of. This module turns that into a `PopupView` the DOM can be
+ * painted from in one place. Pure, so every state the popup can be in is a
+ * test case rather than a page to find in the wild (test/popup-view.test.ts;
+ * test/popup.test.ts runs the popup itself).
  */
 export type Phase =
   | "blocked"
