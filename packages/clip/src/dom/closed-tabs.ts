@@ -33,21 +33,28 @@ const NOT_TEXT = "script, style, template, noscript";
  * source in one, and the formula is on screen all the same. */
 const FORMULA = "span.katex, mjx-container, math";
 
-/** What a class says at some width only: `flex` of `md:flex`, `none` of
- * `d-lg-none`. */
-const AT_A_WIDTH =
-  /^(?:(?:min-|max-)?(?:sm|md|lg|xl|2xl):|d-(?:sm|md|lg|xl|xxl)-)(.+)$/;
+/** Where a class can start or stop applying, narrowest first. Tailwind and
+ * Bootstrap put them at slightly different widths, in the same order. */
+const BREAKPOINTS = ["sm", "md", "lg", "xl", "2xl"];
 
-const LAID_OUT = /^(?:block|flex|grid|contents|flow-root|(?:inline|table)\S*)$/;
+/** The widths told apart: below the first of them, and from each one up. */
+const WIDTHS = [0, ...BREAKPOINTS.map((_, index) => index + 1)];
 
-/** What said at a width undoes each way a class hides an element. A display
- * brings back what `hidden` took away, and leaves `invisible` invisible. */
-const UNDONE_BY: ReadonlyMap<string, RegExp> = new Map([
-  ["hidden", LAID_OUT],
-  ["d-none", LAID_OUT],
-  ["invisible", /^visible$/],
-  ["sr-only", /^not-sr-only$/],
-]);
+/**
+ * Each way a class hides an element, and what brings it back: a display does
+ * not make an invisible element visible, nor `table-fixed` a hidden one. A
+ * table's column is a display that shows nothing in it. Checked against
+ * Tailwind's own CSS in Chromium, on random classes at every width.
+ */
+const WAYS_HIDDEN: readonly { hides: RegExp; shows: RegExp }[] = [
+  {
+    hides: /^(?:d-none|hidden|table-column(?:-group)?)$/,
+    shows:
+      /^(?:d-)?(?:block|contents|flex|flow-root|grid|list-item|inline(?:-(?:block|flex|grid|table))?|table(?:-(?:caption|cell|footer-group|header-group|row|row-group))?)$/,
+  },
+  { hides: /^invisible$/, shows: /^visible$/ },
+  { hides: /^sr-only$/, shows: /^not-sr-only$/ },
+];
 
 /**
  * How much a tab may say besides its quotation and still be only that: who said
@@ -179,25 +186,88 @@ function tabOf(panel: Element, doc: Document): Element | null {
   return named.find((tab) => !isWithheld(tab)) ?? named[0] ?? null;
 }
 
-/** Whether the page hides `tab` itself, at every width: a strip shown only on
- * a wide screen says `hidden` in its class while it is on that screen. */
+/**
+ * Whether the page hides `tab` from every reader: whether there is no width at
+ * which it and all it is in are on screen. A strip for a wide screen says
+ * `hidden` in its class while it is on that screen, and a button in it that
+ * goes at that same width is on none.
+ */
 function isWithheld(tab: Element | null): boolean {
+  const within: Element[] = [];
   for (let node = tab; node !== null; node = node.parentElement) {
-    if (readabilityHides(node) || hiddenAtEveryWidth(node)) return true;
+    if (readabilityHides(node)) return true;
+    within.push(node);
   }
-  return false;
+  const rules = within.map((node) => ({
+    node,
+    classes: classListOf(node).map(atWidths),
+  }));
+  return WIDTHS.every((width) =>
+    rules.some(({ node, classes }) => isHiddenAt(width, node, classes)),
+  );
 }
 
-function hiddenAtEveryWidth(element: Element): boolean {
-  const classes = classListOf(element);
-  return classes.some((token) => {
-    // Hidden at one width is on screen at the others.
-    if (AT_A_WIDTH.test(token) || !hidesElement(token, element)) return false;
-    const undone = UNDONE_BY.get(token);
-    return !classes.some((other) =>
-      undone?.test(AT_A_WIDTH.exec(other)?.[1] ?? ""),
+/** What a class says, and the widths it says it at. */
+interface AtWidths {
+  says: string;
+  from: number;
+  below: number;
+}
+
+/** `md:flex` says `flex` from `md` up, `max-md:flex` says it below, and
+ * `d-md-flex` is Bootstrap's `md:d-flex`. */
+function atWidths(token: string): AtWidths {
+  const rule = {
+    says: token.replace(/^d-(sm|md|lg|xl|xxl)-/, (_, at) =>
+      at === "xxl" ? "2xl:d-" : `${at}:d-`,
+    ),
+    from: 0,
+    below: Number.POSITIVE_INFINITY,
+  };
+  for (;;) {
+    const [, side, name, says] =
+      /^(min-|max-)?(sm|md|lg|xl|2xl):(.+)$/.exec(rule.says) ?? [];
+    if (name === undefined || says === undefined) return rule;
+    const at = BREAKPOINTS.indexOf(name) + 1;
+    if (side === "max-") rule.below = Math.min(rule.below, at);
+    else rule.from = Math.max(rule.from, at);
+    rule.says = says;
+  }
+}
+
+/** Which of two classes wins where both apply: the one from the widest
+ * breakpoint, then the one below the narrowest, then one with no width. */
+function precedence({ from, below }: AtWidths): number {
+  if (from > 0) return BREAKPOINTS.length + from;
+  return Number.isFinite(below) ? BREAKPOINTS.length + 1 - below : 0;
+}
+
+function isHiddenAt(
+  width: number,
+  element: Element,
+  classes: AtWidths[],
+): boolean {
+  const applied = classes.filter(
+    ({ from, below }) => from <= width && width < below,
+  );
+  const byAWayKnown = WAYS_HIDDEN.some(({ hides, shows }) => {
+    const about = applied.filter(
+      ({ says }) => hides.test(says) || shows.test(says),
+    );
+    const top = Math.max(...about.map(precedence));
+    return about.some(
+      (rule) => precedence(rule) === top && hides.test(rule.says),
     );
   });
+  // Nothing says what brings back one hidden in any other way.
+  return (
+    byAWayKnown ||
+    applied.some(
+      ({ says }) =>
+        !WAYS_HIDDEN.some(({ hides }) => hides.test(says)) &&
+        hidesElement(says, element),
+    )
+  );
 }
 
 /** Whether the page has a closed tab worth opening. False is almost every

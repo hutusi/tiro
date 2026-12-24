@@ -514,41 +514,59 @@ describe("what the page hides is not published by opening a tab", () => {
     ]),
   );
 
-  for (const classes of [
-    "hidden",
-    "hidden md:hidden",
-    "hidden md:px-4",
-    "d-none d-lg-none",
+  // What the strip of tabs says in its class, and what the second button does.
+  const withClasses = (strip: string, button: string) =>
+    clip(
+      two
+        .replace('role="tablist"', `role="tablist" class="${strip}"`)
+        .replace('id="t-tab-1"', `id="t-tab-1" class="${button}"`),
+    ).markdown;
+
+  for (const [strip, button] of [
+    ["", "hidden"],
+    ["", "hidden md:hidden"],
+    ["", "max-md:hidden md:hidden"],
+    ["", "hidden md:px-4"],
+    ["", "hidden md:table-fixed"],
+    ["", "hidden md:table-column"],
+    ["", "table-column"],
+    ["", "d-none d-lg-none"],
     // Laid out at that width, and invisible still.
-    "invisible md:flex",
-    "sr-only md:flex",
-    "hidden invisible md:flex",
-    "js-hidden md:flex",
-  ]) {
-    test(`a tab no width shows, its button being "${classes}"`, () => {
-      const page = two.replace(
-        'id="t-tab-1"',
-        `id="t-tab-1" class="${classes}"`,
-      );
-      expect(clip(page).markdown).not.toContain("Second in full");
+    ["", "invisible md:flex"],
+    ["", "sr-only md:flex"],
+    ["", "hidden invisible md:flex"],
+    ["", "js-hidden md:flex"],
+    ["", "md:js-hidden max-md:hidden"],
+    // The strip at some widths and the button at the others.
+    ["hidden md:flex", "md:hidden"],
+    ["d-none d-lg-flex", "d-lg-none"],
+    ["max-md:hidden", "md:invisible"],
+    ["hidden md:flex lg:hidden", "hidden lg:block"],
+    // `lg` has the last word over `md` from there up.
+    ["hidden md:flex lg:hidden", "md:max-lg:hidden"],
+  ] as const) {
+    test(`a tab no width shows: "${strip}", and its button "${button}"`, () => {
+      expect(withClasses(strip, button)).not.toContain("Second in full");
     });
   }
 
-  for (const classes of [
-    "hidden md:flex",
-    "hidden max-lg:inline-flex",
-    "d-none d-lg-table-cell",
-    "invisible md:visible",
-    "sr-only md:not-sr-only",
-    "hidden invisible md:flex md:visible",
-    "flex md:hidden",
-  ]) {
-    test(`but not one some width does, in a strip that is "${classes}"`, () => {
-      const page = two.replace(
-        'role="tablist"',
-        `role="tablist" class="${classes}"`,
-      );
-      expect(clip(page).markdown).toContain("**Two**\n\nSecond in full");
+  for (const [strip, button] of [
+    ["hidden md:flex", ""],
+    ["hidden max-lg:inline-flex", ""],
+    ["d-none d-lg-table-cell", ""],
+    ["invisible md:visible", ""],
+    ["sr-only md:not-sr-only", ""],
+    ["hidden invisible md:flex md:visible", ""],
+    ["flex md:hidden", ""],
+    ["flex sm:hidden", ""],
+    ["hidden md:flex", "lg:hidden"],
+    ["hidden md:flex", "hidden xl:block"],
+    ["hidden sm:flex", "sm:max-lg:hidden"],
+    ["d-none d-md-flex", "d-xxl-none"],
+    ["max-2xl:hidden", "hidden 2xl:block"],
+  ] as const) {
+    test(`but not one some width does: "${strip}", and its button "${button}"`, () => {
+      expect(withClasses(strip, button)).toContain("**Two**\n\nSecond in full");
     });
   }
 
