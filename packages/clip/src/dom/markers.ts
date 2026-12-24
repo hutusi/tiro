@@ -57,6 +57,13 @@ export const RESCUED_ATTR = "data-tiro-rescued";
  */
 export const FIGURE_ATTR = "data-tiro-figure";
 
+/**
+ * Says which of the page's tabs an element is in, on the copy of the page
+ * `openClosedTabs` opened them in: `open-2-0` for one in the tab the page was
+ * showing in its third group, `closed-2-1` for one in a tab opened beside it.
+ */
+export const TAB_ATTR = "data-tiro-tab";
+
 export const ANCHOR_ATTR = "data-tiro-anchor";
 
 /**

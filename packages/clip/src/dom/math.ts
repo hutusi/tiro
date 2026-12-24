@@ -46,7 +46,7 @@ function replaceMath(doc: Document, element: Element): void {
   // Replace the display wrapper rather than the formula inside it, or the
   // wrapper survives as an empty block — but only when this formula is the
   // whole of it. Taking a wrapper that holds two formulas would delete the
-  // sibling, and the `isConnected` check below would then skip it silently.
+  // sibling, and the `contains` check below would then skip it silently.
   const wrapper = element.closest(".katex-display");
   const target =
     wrapper !== null && wrapper.children.length === 1 ? wrapper : element;
@@ -131,7 +131,9 @@ export function normalizeMath(doc: Document): void {
     doc.querySelectorAll("span.katex, mjx-container, math"),
   );
   for (const element of candidates) {
-    if (!element.isConnected) continue;
+    // Asked of the document: in a clone, happy-dom says of every element that
+    // it is not connected, and `clipPage` clones a page with closed tabs.
+    if (!doc.contains(element)) continue;
     replaceMath(doc, element);
   }
 }

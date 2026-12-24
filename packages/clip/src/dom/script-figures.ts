@@ -10,6 +10,7 @@ import {
   CODE_LANG_ATTR,
   FIGURE_ATTR,
   MATH_ATTR,
+  TAB_ATTR,
 } from "./markers.ts";
 import { FIGURE_LABEL, KEEP_MARK } from "./placeholders.ts";
 import {
@@ -415,6 +416,9 @@ export function scriptFiguresIn(
     if (anchors.length > 0) {
       paragraph.setAttribute(ANCHOR_ATTR, anchors.join(" "));
     }
+    // And the tab it is in, for what is named after this (ADR 0059).
+    const tab = figure.getAttribute(TAB_ATTR);
+    if (tab !== null) paragraph.setAttribute(TAB_ATTR, tab);
     figure.replaceWith(paragraph);
     // A caption a paragraph cannot absorb is kept as its own block rather than
     // dropped: losing content off the page is worse than a loose caption.

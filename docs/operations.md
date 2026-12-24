@@ -1363,6 +1363,10 @@ with its remedy:
 - the page changed under the capture (navigated, reloaded, re-rendered it);
 - it would push the clip past 20 MB.
 
+A chart in a closed tab is a link as well, and is not counted on the button:
+it is not on screen to take (ADR 0059). To have its picture, open that tab
+before pressing Clip. The tab it replaces is then the one that is a link.
+
 **Keep the popup open until it is saved.** The pictures, and the clip, live
 in the popup until the commit. Closing it mid-capture saves nothing, and a
 click on the page it is scrolling closes it. The page's watchdog puts the

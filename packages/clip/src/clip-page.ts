@@ -7,6 +7,15 @@ import {
   dropAppendedAsides,
   watchChosenArticle,
 } from "./dom/asides.ts";
+import { numberedFigures } from "./dom/chart-figures.ts";
+import {
+  addsOnlyTabs,
+  hasClosedTabs,
+  nameTabs,
+  openClosedTabs,
+  settleTabs,
+  type TabNames,
+} from "./dom/closed-tabs.ts";
 import { restoreCodeLanguagesIn } from "./dom/code-languages.ts";
 import { firstParagraphText } from "./dom/excerpt.ts";
 import { foldFiguresIn } from "./dom/figures.ts";
@@ -72,9 +81,55 @@ export function clipPage(
   // each comment's header and pruning its text (ADR 0038). Asked before the
   // repair below, which would rewrite the rows this reads.
   if (isHackerNewsItem(doc)) return clipHackerNewsItem(doc, url);
+  if (!hasClosedTabs(doc)) return clipDocument(doc, url, options).payload;
+  // Twice for a page with closed tabs (ADR 0059): as it stands, and with them
+  // opened. The second is taken only where it is the first with tabs added,
+  // and then only for its body, and the lead as that body begins with it — what
+  // the page is called, and who wrote it, is never a tab's to say.
+  const copy = doc.cloneNode(true) as Document;
+  const clipped = clipDocument(doc, url, options);
+  if (clipped.article === null) return clipped.payload;
+  // Before a tab is opened, since what is dropped as one is can be a chart, and
+  // the extension numbered the page as it stood.
+  const figures = numberedFigures(copy);
+  const names = openClosedTabs(copy);
+  const opened = clipDocument(copy, url, options, { names, figures });
+  if (
+    opened.article === null ||
+    !addsOnlyTabs(copy, clipped.article, opened.article)
+  ) {
+    return clipped.payload;
+  }
+  // The figures offered are the first clip's: one in a tab this opened is not
+  // on screen, so Clip would wait for a drawing that never comes. The pictures
+  // used are the second's: a reader can turn to another tab while Clip takes
+  // them, and one already taken is still of its chart.
+  const { markdown, hasMath, lead, snapshots } = opened.payload;
+  return { ...clipped.payload, markdown, hasMath, lead, snapshots };
+}
+
+/** What a clip of a page with its tabs opened needs from before they were. */
+interface OpenedTabs {
+  names: TabNames;
+  figures: ReadonlyMap<Element, number>;
+}
+
+/**
+ * An ordinary page, clipped: the order `clipPage` describes, from preparation
+ * to markdown. With the article itself, its lead in front and its videos and
+ * charts already the links and pictures they are saved as, or `null` where the
+ * clip is not of that — it failed, or the page's pictures were taken instead.
+ */
+function clipDocument(
+  doc: Document,
+  url: string,
+  options: ClipOptions,
+  tabs?: OpenedTabs,
+): { payload: ClipPayload; article: string | null } {
   // Recover math and code languages first — Readability prunes low-text
   // subtrees, and a formula it drops cannot be recovered afterwards.
-  prepareForClipping(doc, options);
+  prepareForClipping(doc, options, tabs?.figures);
+  if (tabs !== undefined) settleTabs(doc);
   // Before Readability, which consumes the document — and after preparation, so
   // a formula in a title or abstract is already a marker rather than MathML.
   const latexml = readLatexmlMetadata(doc);
@@ -164,7 +219,12 @@ export function clipPage(
     ? preparedBody
     : (essay ?? lead + (article?.content ?? ""));
   // Every pass after Readability, in its order (`convertArticle`).
-  const { markdown, hasMath, drawn } = convertArticle(extracted, doc, url);
+  const { markdown, hasMath, drawn } = convertArticle(
+    extracted,
+    doc,
+    url,
+    tabs?.names,
+  );
   // The lead on its own, for a repair that adds it to an article already
   // saved (ADR 0053): what converting the article with the lead added in
   // front of converting it without. Every pass after Readability works block
@@ -172,7 +232,12 @@ export function clipPage(
   // reported rather than a guess at where it ends.
   let leadMarkdown = "";
   if (lead !== "") {
-    const without = convertArticle(article?.content ?? "", doc, url).markdown;
+    const without = convertArticle(
+      article?.content ?? "",
+      doc,
+      url,
+      tabs?.names,
+    ).markdown;
     if (without !== "" && markdown.endsWith(without)) {
       leadMarkdown = markdown.slice(0, markdown.length - without.length).trim();
     }
@@ -182,7 +247,7 @@ export function clipPage(
   // while Readability guessed from rendered text. These pages carry no <meta>
   // at all, so its byline heuristic scrapes the author block — affiliations,
   // `†thanks:` notes and all.
-  return {
+  const payload: ClipPayload = {
     url,
     title,
     excerpt:
@@ -214,6 +279,10 @@ export function clipPage(
     lead: leadMarkdown,
     description,
   };
+  return {
+    payload,
+    article: readabilityFailed || essay !== null ? null : drawn.html,
+  };
 }
 
 /**
@@ -238,14 +307,21 @@ export function clipPage(
  * hasMath comes from the HTML actually being converted, so a formula
  * Readability discarded with the page furniture cannot set the flag.
  */
-function convertArticle(extracted: string, doc: Document, url: string) {
+function convertArticle(
+  extracted: string,
+  doc: Document,
+  url: string,
+  tabs?: TabNames,
+) {
   const drawn = scriptFiguresIn(
     videosAsPostersIn(extracted, doc, url),
     doc,
     url,
   );
+  const named =
+    tabs === undefined ? drawn.html : nameTabs(drawn.html, tabs, doc);
   const html = foldFiguresIn(
-    placeAnchorsIn(restoreCodeLanguagesIn(drawn.html, doc), doc),
+    placeAnchorsIn(restoreCodeLanguagesIn(named, doc), doc),
     doc,
   );
   return { ...htmlToMarkdown(html), drawn };

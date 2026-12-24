@@ -17,7 +17,7 @@
 
 import { markInDocumentAnchors, restoreFootnoteRefs } from "./dom/anchors.ts";
 import { markAsides } from "./dom/asides.ts";
-import { figureHosts } from "./dom/chart-figures.ts";
+import { numberedFigures } from "./dom/chart-figures.ts";
 import { dropChartSvgs } from "./dom/chart-svgs.ts";
 import { recoverCodeBlocks } from "./dom/code-languages.ts";
 import { declassifyCodeWrappers } from "./dom/code-wrappers.ts";
@@ -72,15 +72,15 @@ export interface ClipOptions {
 export function prepareForClipping(
   doc: Document,
   options: ClipOptions = {},
+  numbered?: ReadonlyMap<Element, number>,
 ): void {
   // Before anything moves or removes one: a figure's index is its place among
   // the page's figures, and the boxes its orphan charts are drawn in, as they
   // arrived (`figureHosts`) — which is what the extension counts in the live
   // page it captures from. Moving an element keeps its identity, so
   // the map still finds it after `joinSplitArticleBodies`.
-  const figures = new Map(
-    figureHosts(doc).map((figure, index) => [figure, index] as const),
-  );
+  // A caller that has changed the page already has numbered them first.
+  const figures = numbered ?? numberedFigures(doc);
   // Before anything moves a box: `joinSplitArticleBodies` can carry a
   // `media-column` out of a `<section class="d-none">` into a visible body,
   // and the last pass below would no longer see what hid it.

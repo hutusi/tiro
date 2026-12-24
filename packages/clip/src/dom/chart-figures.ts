@@ -345,6 +345,11 @@ export function figureHosts(doc: Document): Element[] {
   );
 }
 
+/** Each of them with its place in that list. */
+export function numberedFigures(doc: Document): Map<Element, number> {
+  return new Map(figureHosts(doc).map((figure, index) => [figure, index]));
+}
+
 /**
  * The caption a described chart carries across Readability: one
  * `<figcaption>` of its lines, each moved rather than copied so a link, an id

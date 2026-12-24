@@ -120,15 +120,21 @@ export const NEGATIVE_EXCEPT_MEDIA =
  * page hid.
  */
 export function readabilityHides(element: Element): boolean {
-  if (element.hasAttribute("hidden")) return true;
-  if (
+  if (hiddenByMarkup(element)) return true;
+  return (
     element.getAttribute("aria-hidden") === "true" &&
     !classListOf(element).includes("fallback-image")
-  ) {
-    return true;
-  }
+  );
+}
+
+function hiddenByMarkup(element: Element): boolean {
+  if (element.hasAttribute("hidden")) return true;
   const style = (element as HTMLElement).style;
   return style?.display === "none" || style?.visibility === "hidden";
+}
+
+function hiddenByClass(element: Element): boolean {
+  return classListOf(element).some((token) => hidesElement(token, element));
 }
 
 /**
@@ -139,10 +145,25 @@ export function readabilityHides(element: Element): boolean {
  * stylesheet in scope. Ancestors are the caller's to walk.
  */
 export function pageHides(element: Element): boolean {
+  return readabilityHides(element) || hiddenByClass(element);
+}
+
+/**
+ * True when the page keeps `element` off the screen: `pageHides`, less
+ * `aria-hidden`, which hides from a screen reader what everyone else can see —
+ * a chart's drawing, a decorative picture, a formula as it is typeset — and
+ * with `isCollapsed`, which Readability does not know.
+ */
+export function offScreen(element: Element): boolean {
   return (
-    readabilityHides(element) ||
-    classListOf(element).some((token) => hidesElement(token, element))
+    hiddenByMarkup(element) || isCollapsed(element) || hiddenByClass(element)
   );
+}
+
+/** `visibility: collapse`, which hides as `hidden` does. Readability reads only
+ * the other, so this is no part of the tests that say what it will drop. */
+export function isCollapsed(element: Element): boolean {
+  return (element as HTMLElement).style?.visibility === "collapse";
 }
 
 /**
