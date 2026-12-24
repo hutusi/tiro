@@ -14,6 +14,8 @@ numbers carry on unbroken.
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-24
+
 ### Added
 
 - **What a page keeps in its closed tabs is clipped with it** (ADR 0059). Only
@@ -1698,7 +1700,8 @@ verified end to end with real articles in both languages.
 - CI and deploy workflows run with read-only tokens and without persisted
   git credentials.
 
-[Unreleased]: https://github.com/hutusi/tiro/compare/v0.20.1...HEAD
+[Unreleased]: https://github.com/hutusi/tiro/compare/v0.21.0...HEAD
+[0.21.0]: https://github.com/hutusi/tiro/compare/v0.20.1...v0.21.0
 [0.20.1]: https://github.com/hutusi/tiro/compare/v0.20.0...v0.20.1
 [0.20.0]: https://github.com/hutusi/tiro/compare/v0.19.3...v0.20.0
 [0.19.3]: https://github.com/hutusi/tiro/compare/v0.19.2...v0.19.3
