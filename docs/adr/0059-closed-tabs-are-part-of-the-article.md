@@ -66,7 +66,7 @@ is beside an open one the article kept something of. Both are judged on the
 article as it will be saved, where a player with no address to link to has
 already come to nothing. The figures are numbered before a tab is opened, as
 the extension numbered them, so a picture stays with its chart. Even then only
-the body is taken. The title, excerpt, author and lead stay the first clip's.
+the body is taken. The title, excerpt and author stay the first clip's.
 
 A page with no closed tab to open is clipped once, exactly as before.
 

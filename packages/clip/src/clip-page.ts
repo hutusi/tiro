@@ -84,8 +84,8 @@ export function clipPage(
   if (!hasClosedTabs(doc)) return clipDocument(doc, url, options).payload;
   // Twice for a page with closed tabs (ADR 0059): as it stands, and with them
   // opened. The second is taken only where it is the first with tabs added,
-  // and then only for its body — what the page is called, and who wrote it,
-  // is never a tab's to say.
+  // and then only for its body, and the lead as that body begins with it — what
+  // the page is called, and who wrote it, is never a tab's to say.
   const copy = doc.cloneNode(true) as Document;
   const clipped = clipDocument(doc, url, options);
   if (clipped.article === null) return clipped.payload;
@@ -104,8 +104,8 @@ export function clipPage(
   // on screen, so Clip would wait for a drawing that never comes. The pictures
   // used are the second's: a reader can turn to another tab while Clip takes
   // them, and one already taken is still of its chart.
-  const { markdown, hasMath, snapshots } = opened.payload;
-  return { ...clipped.payload, markdown, hasMath, snapshots };
+  const { markdown, hasMath, lead, snapshots } = opened.payload;
+  return { ...clipped.payload, markdown, hasMath, lead, snapshots };
 }
 
 /** What a clip of a page with its tabs opened needs from before they were. */

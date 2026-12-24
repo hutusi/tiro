@@ -1037,6 +1037,30 @@ describe("a page Readability would read differently for its tabs", () => {
     expect(repeats.markdown).not.toContain("Second in full");
   });
 
+  test("begins with the lead it reports, when only a closed tab has math", () => {
+    // An article with math is converted with its literal dollars escaped, and
+    // a repair looks for the lead at the start of the body (ADR 0053).
+    const dek = "It costs $5 for a million tokens in and $25 for a million out";
+    const formula =
+      '<p>Where <math><semantics><mrow><mi>x</mi></mrow><annotation encoding="application/x-tex">x^2</annotation></semantics></math> is the score.</p>';
+    const window = new Window({ url: PAGE });
+    window.document.head.innerHTML = `<title>The New Model</title><meta name="description" content="${dek}">`;
+    window.document.body.innerHTML = `<main><article><header><h1>The New Model</h1><p>${dek}</p></header><div><section>${prose("Opening", 12)}${tabs(
+      [
+        { name: "One", body: example("First") },
+        { name: "Two", body: `${example("Second")}${formula}` },
+      ],
+    )}${prose("Closing", 12)}</section></div></article></main>`;
+    const { markdown, hasMath, lead } = clipPage(
+      window.document as unknown as Document,
+      PAGE,
+    );
+    expect(hasMath).toBe(true);
+    expect(markdown).toContain("Second in full");
+    expect(lead).toContain("\\$5 for a million");
+    expect(markdown).toStartWith(lead ?? "");
+  });
+
   test("the second clip is refused when it lost, gained or moved anything", () => {
     const doc = docFrom("");
     const open = '<p data-tiro-tab="open-0-0">Shown.</p>';
