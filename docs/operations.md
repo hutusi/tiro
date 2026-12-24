@@ -286,7 +286,9 @@ retried, and asking for a retry differs by kind:**
 
 `--force` never silently replays what it was invoked to be rid of: where it
 does clear the checkpoint and the file can be neither removed nor emptied, the
-article is refused rather than converted. On an imported document that is
+article is refused rather than converted. It is also left finished, not returned
+to pending as a failed `--force` article otherwise is, because the next ordinary
+run would find the same checkpoint and replay it. On an imported document that is
 already converted it clears nothing, because nothing is going to be
 reconverted.
 
@@ -494,7 +496,7 @@ the summary and recorded in the article.
 | PDF article: `fetch_failed` says `text layer covers only N of M page(s)` | a partly-scanned PDF — enough text overall, but concentrated on a few pages | same. If the document really is mostly figures, lower `pdf.min_page_coverage` and reprocess with `force` + slug |
 | PDF article: `fetch_failed` says `not a PDF:` | the URL served HTML (a login wall, a rate-limit interstitial) or something that is not a PDF at all | check the URL in a browser; if it needs a session, the processor cannot fetch it — it carries no cookies |
 | PDF article: `fetch_failed` says `too many pages` | past `pdf.max_pages`; refused rather than truncated | raise the cap in `config/tiro.yml` and reprocess with `force` + slug, if the document is genuinely wanted whole |
-| PDF article stays unprocessed + run line `--force cannot reconvert` | the checkpoint could be neither removed nor emptied — almost always a permissions or read-only-filesystem problem in `articles/<slug>/`. Only on a path that was going to reconvert; a converted import never reaches it | fix the permissions; the article keeps the body it had and stays pending |
+| PDF article unchanged + run line `--force cannot reconvert` | the checkpoint could be neither removed nor emptied — almost always a permissions or read-only-filesystem problem in `articles/<slug>/`. Only on a path that was going to reconvert; a converted import never reaches it | fix the permissions, then `--force` the slug again: the article keeps the body it had and its processed marker, so an ordinary run skips it |
 | PDF article stays unprocessed + run line `pdf stage timed out` | past `pdf.stage_timeout_ms` for this document — a slow server, or more batches than fit | nothing: the checkpoint holds what it finished and the next run resumes. Repeated on a very long PDF, raise `pdf.stage_timeout_ms` |
 | PDF article processed + run line `kept as extracted text` | the model's reply failed its content or table checks on some batches, or a request was refused (400) or timed out, so those kept the raw text layer. A provider that was down — 5xx, 401/403/404, 429, no connection — does not land here: the article stays pending and the run turns red (ADR 0032) | **clipped:** reprocess with `force` + slug, which discards the checkpoint and reconverts. **Imported:** re-import the file — `--force` keeps the converted body and would change nothing. Either way an ordinary run resumes those fallbacks as settled; if it repeats, the article is readable but unformatted in places |
 | run log at "Commit results back": `articles/<slug> was deleted on main while this run worked on it` | the article was removed — from the popup or by hand — while this run was processing it (ADR 0036). The run dropped what it wrote there and committed everything else | nothing. If it was the run's only work, the step says `nothing left to commit` and the removal's own run deploys |

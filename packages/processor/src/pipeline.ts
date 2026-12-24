@@ -10,6 +10,7 @@ import { isProviderFailure } from "./llm/client.ts";
 import { markPending, markSitePending } from "./markers.ts";
 import { processArticle } from "./process-article.ts";
 import { processSite } from "./process-site.ts";
+import { RedoRefusal } from "./refusal.ts";
 import type {
   PipelineDeps,
   PipelineOptions,
@@ -215,14 +216,19 @@ export async function runPipeline(
         // provider outage during a forced redo quietly retired the article.
         // `markPending` is a no-op on an unforced run, so this is the one call
         // for both cases.
-        let staysPending = true;
-        try {
-          await item.markPending();
-        } catch (markError) {
-          staysPending = false;
-          log(
-            `${item.ref}: failed, and its marker could not be cleared, so an ordinary run will skip it: ${String(markError)}`,
-          );
+        //
+        // Except the redo that was refused: an ordinary run would replay what
+        // it refused to, so that article keeps its marker and is skipped.
+        let staysPending = !(error instanceof RedoRefusal);
+        if (staysPending) {
+          try {
+            await item.markPending();
+          } catch (markError) {
+            staysPending = false;
+            log(
+              `${item.ref}: failed, and its marker could not be cleared, so an ordinary run will skip it: ${String(markError)}`,
+            );
+          }
         }
         report.errored.push({
           slug: item.ref,

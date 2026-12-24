@@ -1,6 +1,7 @@
 /** A PDF article's body, and the checkpoint that makes building one
  * resumable. The conversion itself is `pdf.ts`. */
 
+import { needsProcessing } from "@tiro/shared";
 import { modelFor } from "@tiro/shared/config";
 import type { DiscoveredArticle } from "./discover.ts";
 import {
@@ -15,6 +16,7 @@ import {
   pdfSource,
   restructurePdfText,
 } from "./pdf.ts";
+import { RedoRefusal } from "./refusal.ts";
 import type { RunContext } from "./run-context.ts";
 
 /**
@@ -70,7 +72,7 @@ export async function pdfBody(
     // blending vintages — and stamped only where the source says to, which is
     // the import: see `PdfSource`.
     cache: await loadPdfCheckpoint(
-      `${article.dirAbs}/${PDF_CACHE_FILE}`,
+      article,
       source.kind === "extracted" ? source.stamp : undefined,
       run,
     ),
@@ -117,13 +119,15 @@ export async function pdfBody(
  * If neither works, the article is refused rather than converted. There is no
  * honest third option — converting would either replay the stale results or
  * silently drop this run's, and both end with the article marked processed over
- * content nobody asked for. Refusing leaves it pending with the body it had.
+ * content nobody asked for. Refusing leaves it as it was, body and marker both:
+ * pending, the next ordinary run would find the stale file and replay it.
  */
 async function loadPdfCheckpoint(
-  pathAbs: string,
+  article: DiscoveredArticle,
   stamp: string | undefined,
   { config, force, log }: RunContext,
 ): Promise<TranslationCache> {
+  const pathAbs = `${article.dirAbs}/${PDF_CACHE_FILE}`;
   const header = {
     target: "pdf",
     model: modelFor(config, "summary"),
@@ -142,10 +146,14 @@ async function loadPdfCheckpoint(
   cache.retain([]);
   await cache.flush();
   if (cache.writeError !== undefined) {
-    throw new Error(
+    const reason =
       `the PDF checkpoint ${pathAbs} could not be removed or emptied ` +
-        `(${String(cache.writeError)}), so --force cannot reconvert this article`,
-    );
+      `(${String(cache.writeError)}), so --force cannot reconvert this article`;
+    // One already pending has no marker to keep, and the next run takes it up
+    // whatever this one says of it.
+    throw needsProcessing(article.parsed.frontmatter)
+      ? new Error(reason)
+      : new RedoRefusal(reason);
   }
   return cache;
 }

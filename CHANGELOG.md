@@ -20,6 +20,9 @@ numbers carry on unbroken.
   search index failed to download, Pagefind hid it and searched without it, so
   the page said there were no articles for words that have plenty. It now says
   loading failed and offers to try again, as it does for the other failures.
+- **`--force` that cannot clear a PDF's saved conversion leaves the article
+  finished.** It refused the article and then returned it to pending, and the
+  next ordinary run replayed the conversion the flag was given to be rid of.
 
 ## [0.21.0] - 2026-12-24
 

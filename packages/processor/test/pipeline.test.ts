@@ -2431,9 +2431,8 @@ describe("runPipeline with a PDF stub", () => {
       ...deps,
       fetchImpl: servePdf(pdf),
     });
-    const before = parseArticle(
-      readFileSync(join(dir, "articles", slug, "index.md"), "utf8"),
-    ).body;
+    const index = join(dir, "articles", slug, "index.md");
+    const before = readFileSync(index, "utf8");
 
     const articleDir = join(dir, "articles", slug);
     chmodSync(articleDir, 0o555); // no unlink, and no rename in either
@@ -2448,18 +2447,71 @@ describe("runPipeline with a PDF stub", () => {
       );
       expect(report.errored.length).toBe(1);
       expect(report.errored[0]?.error).toMatch(/--force cannot reconvert/);
+      expect(report.errored[0]?.staysPending).toBe(false);
     } finally {
       chmodSync(articleDir, 0o755);
     }
 
-    // The body it could not honour the flag for survives. The frontmatter does
-    // change: a forced article that fails is returned to pending, which is the
-    // pipeline's own markPending path and the reason it can be retried at all.
-    const after = parseArticle(
-      readFileSync(join(dir, "articles", slug, "index.md"), "utf8"),
+    // Untouched, marker and all. Any other forced article that fails is
+    // returned to pending; this one would have the next ordinary run find the
+    // checkpoint still there and finish on the results --force was to replace.
+    expect(readFileSync(index, "utf8")).toBe(before);
+    const next = await runPipeline({ vaultDir: dir }, config, {
+      ...deps,
+      fetchImpl: servePdf(pdf),
+    });
+    expect(next.processed).not.toContain(slug);
+
+    // And --force does it, once the folder can be written to.
+    let structureCalls = 0;
+    const counting: ChatFn = async (request) => {
+      if (
+        request.messages[0]?.content.includes(
+          "restore structure to text extracted from a PDF",
+        )
+      ) {
+        structureCalls += 1;
+      }
+      return makeFakeChat()(request);
+    };
+    const forced = await runPipeline(
+      { vaultDir: dir, slug, force: true },
+      config,
+      { ...deps, chat: counting, fetchImpl: servePdf(pdf) },
     );
-    expect(after.body).toBe(before);
-    expect(needsProcessing(after.frontmatter)).toBe(true);
+    expect(forced.processed).toContain(slug);
+    expect(structureCalls).toBeGreaterThan(0);
+  });
+
+  test("a refused redo of an article already pending leaves it pending", async () => {
+    // It has no marker to keep, and an ordinary run takes it up regardless.
+    const { dir, slug } = await stubVault();
+    const pdf = makePdf([
+      "Section 1\nThe method is straightforward to imple-\nment, is computationally efficient, and has little memory requirement to speak of.",
+    ]);
+    const config = await loadVaultConfig(dir);
+    const index = join(dir, "articles", slug, "index.md");
+    const stub = readFileSync(index, "utf8");
+    await runPipeline({ vaultDir: dir }, config, {
+      ...deps,
+      fetchImpl: servePdf(pdf),
+    });
+    writeFileSync(index, stub);
+
+    const articleDir = join(dir, "articles", slug);
+    chmodSync(articleDir, 0o555);
+    try {
+      const report = await runPipeline(
+        { vaultDir: dir, slug, force: true },
+        config,
+        { ...deps, fetchImpl: servePdf(pdf) },
+      );
+      expect(report.errored[0]?.error).toMatch(/--force cannot reconvert/);
+      expect(report.errored[0]?.staysPending).toBe(true);
+    } finally {
+      chmodSync(articleDir, 0o755);
+    }
+    expect(readFileSync(index, "utf8")).toBe(stub);
   });
 
   test("an ordinary reprocess resumes from the checkpoint", async () => {

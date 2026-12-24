@@ -73,9 +73,10 @@ export interface PipelineReport {
   errored: {
     slug: string;
     error: string;
-    /** Whether a later run will retry it. False only when a forced item could
-     * not be returned to pending: it still carries its marker, so an ordinary
-     * run takes it for finished and skips it. */
+    /** Whether a later run will retry it. False only for a forced item that
+     * still carries its marker, because it could not be cleared or because the
+     * redo was refused (`RedoRefusal`): an ordinary run takes it for finished
+     * and skips it. */
     staysPending: boolean;
   }[];
   /** Left for a later run because this one ran out of budget — not a failure:
