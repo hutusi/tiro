@@ -189,6 +189,36 @@ describe("a closed tab beside an open one the article keeps", () => {
     expect(markdown).toContain("/after.png");
   });
 
+  for (const [what, body, kept] of [
+    [
+      "a figure its script has yet to draw",
+      '<figure aria-label="Growth by region"><div class="figure-canvas"></div></figure>',
+      `[Interactive figure](${PAGE.slice(0, -1)}): Growth by region`,
+    ],
+    [
+      "a formula, its source hidden from one reader and its drawing from another",
+      '<span class="katex"><span class="katex-mathml" style="display:none"><math><semantics><mrow><mi>E</mi></mrow><annotation encoding="application/x-tex">E = mc^2</annotation></semantics></math></span><span class="katex-html" aria-hidden="true">E=mc2</span></span>',
+      "$E = mc^2$",
+    ],
+    [
+      "a picture hidden from a screen reader",
+      '<picture aria-hidden="true"><img src="https://launch.example/two.png"></picture>',
+      "![](https://launch.example/two.png)",
+    ],
+  ] as const) {
+    test(`is kept when all it holds is ${what}`, () => {
+      const { markdown } = clip(
+        article(
+          tabs([
+            { name: "One", body: example("First") },
+            { name: "Two", body },
+          ]),
+        ),
+      );
+      expect(markdown).toContain(`**Two**\n\n${kept}`);
+    });
+  }
+
   test("is kept inside another tab, and counted for both", () => {
     const inner = tabs(
       [
@@ -323,18 +353,40 @@ describe("a closed tab that is left out", () => {
     expect(markdown).toContain("Second in full");
   });
 
-  test("is the same sample in another language", () => {
-    const code = (text: string) => `<pre><code>${text}</code></pre>`;
+  for (const [beside, status] of [
+    ["nothing", ""],
+    [
+      "a status for its copy button",
+      '<span role="status" hidden>Copied!</span>',
+    ],
+    ["one for a screen reader", '<span class="sr-only">Copied!</span>'],
+  ] as const) {
+    test(`is the same sample in another language, with ${beside}`, () => {
+      const code = (text: string) =>
+        `<div><pre><code>${text}</code></pre>${status}</div>`;
+      const { markdown } = clip(
+        article(
+          tabs([
+            { name: "Python", body: code("print('hello')") },
+            { name: "Go", body: code('fmt.Println("hello")') },
+          ]),
+        ),
+      );
+      expect(markdown).toContain("print('hello')");
+      expect(markdown).not.toContain("Println");
+    });
+  }
+
+  test("but not code beside an open tab that says something", () => {
     const { markdown } = clip(
       article(
         tabs([
-          { name: "Python", body: code("print('hello')") },
-          { name: "Go", body: code('fmt.Println("hello")') },
+          { name: "How", body: example("First") },
+          { name: "Code", body: "<pre><code>print('hello')</code></pre>" },
         ]),
       ),
     );
     expect(markdown).toContain("print('hello')");
-    expect(markdown).not.toContain("Println");
   });
 
   test("is part of the page's furniture", () => {
@@ -455,15 +507,50 @@ describe("what the page hides is not published by opening a tab", () => {
     expect(markdown).not.toContain("Third in full");
   });
 
-  test("but a strip shown only on a wide screen withholds nothing", () => {
-    const page = article(
-      tabs([
-        { name: "One", body: example("First") },
-        { name: "Two", body: example("Second") },
-      ]),
-    ).replace('role="tablist"', 'role="tablist" class="hidden md:flex"');
-    expect(clip(page).markdown).toContain("**Two**\n\nSecond in full");
-  });
+  const two = article(
+    tabs([
+      { name: "One", body: example("First") },
+      { name: "Two", body: example("Second") },
+    ]),
+  );
+
+  for (const classes of [
+    "hidden",
+    "hidden md:hidden",
+    "hidden md:px-4",
+    "d-none d-lg-none",
+    // Laid out at that width, and invisible still.
+    "invisible md:flex",
+    "sr-only md:flex",
+    "hidden invisible md:flex",
+    "js-hidden md:flex",
+  ]) {
+    test(`a tab no width shows, its button being "${classes}"`, () => {
+      const page = two.replace(
+        'id="t-tab-1"',
+        `id="t-tab-1" class="${classes}"`,
+      );
+      expect(clip(page).markdown).not.toContain("Second in full");
+    });
+  }
+
+  for (const classes of [
+    "hidden md:flex",
+    "hidden max-lg:inline-flex",
+    "d-none d-lg-table-cell",
+    "invisible md:visible",
+    "sr-only md:not-sr-only",
+    "hidden invisible md:flex md:visible",
+    "flex md:hidden",
+  ]) {
+    test(`but not one some width does, in a strip that is "${classes}"`, () => {
+      const page = two.replace(
+        'role="tablist"',
+        `role="tablist" class="${classes}"`,
+      );
+      expect(clip(page).markdown).toContain("**Two**\n\nSecond in full");
+    });
+  }
 
   test("a formula in it is still read from the source the page hides", () => {
     // A renderer hides the drawing from a screen reader and the source from
@@ -643,6 +730,22 @@ describe("a tab whose words are in no element of their own", () => {
       article(page.replace("Second alternative,", `Second, ${formula},`)),
     );
     expect(markdown).toContain("**Two**\n\nSecond, $E = mc^2$, *in short*.");
+  });
+
+  test("nor is a picture that is all the panel has", () => {
+    // Readability puts a paragraph round it, and takes the panel away.
+    const picture = '<img src="https://launch.example/two.png">';
+    const { markdown } = clip(
+      article(
+        tabs([
+          { name: "One", body: example("First") },
+          { name: "Two", body: picture },
+        ]).replace(`<div>${picture}</div>`, picture),
+      ),
+    );
+    expect(markdown).toContain(
+      "**Two**\n\n![](https://launch.example/two.png)",
+    );
   });
 
   test("does not cost the page its other tabs", () => {

@@ -29,7 +29,7 @@ A closed tab is clipped, under its own name, where the open tab beside it is.
   least one with a `role="tab"` that names it. They are grouped by parent and
   not by tab because a page with more tabs than fit renders only the ones on
   screen: 14 of the 22 closed panels on the Fable 5.2 page had no tab. A panel
-  whose own tab the page hides stays closed.
+  whose own tab the page hides stays closed, unless some width shows that tab.
 - **What is kept off the screen inside a tab stays out,** of its panel and of
   its name. It is taken out as the tab is opened. Later is too late: the
   clipper's own preparation makes a new element of a picture, a code table or

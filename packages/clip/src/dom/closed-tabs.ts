@@ -26,9 +26,6 @@ const PANEL = '[role="tabpanel"]';
  * as it always did; this only declines to look for more. */
 const FURNITURE = "nav, header, footer, aside, form, dialog, [role='dialog']";
 
-/** A tab can hold a picture and no words. */
-const MEDIA = "img, video, iframe, canvas, svg";
-
 /** What the page puts in an element that is never text a reader sees. */
 const NOT_TEXT = "script, style, template, noscript";
 
@@ -36,10 +33,21 @@ const NOT_TEXT = "script, style, template, noscript";
  * source in one, and the formula is on screen all the same. */
 const FORMULA = "span.katex, mjx-container, math";
 
-/** A class that sets how an element is laid out at some width only, `md:flex`
- * or `d-lg-none`: with one, a class alone does not say the page hides it. */
-const DISPLAY_AT_A_WIDTH =
-  /^(?:(?:min-|max-)?(?:sm|md|lg|xl|2xl):|d-(?:sm|md|lg|xl|xxl)-)(?:hidden|none|block|flex|grid|table|contents|inline\S*)$/;
+/** What a class says at some width only: `flex` of `md:flex`, `none` of
+ * `d-lg-none`. */
+const AT_A_WIDTH =
+  /^(?:(?:min-|max-)?(?:sm|md|lg|xl|2xl):|d-(?:sm|md|lg|xl|xxl)-)(.+)$/;
+
+const LAID_OUT = /^(?:block|flex|grid|contents|flow-root|(?:inline|table)\S*)$/;
+
+/** What said at a width undoes each way a class hides an element. A display
+ * brings back what `hidden` took away, and leaves `invisible` invisible. */
+const UNDONE_BY: ReadonlyMap<string, RegExp> = new Map([
+  ["hidden", LAID_OUT],
+  ["d-none", LAID_OUT],
+  ["invisible", /^visible$/],
+  ["sr-only", /^not-sr-only$/],
+]);
 
 /**
  * How much a tab may say besides its quotation and still be only that: who said
@@ -66,19 +74,25 @@ function shown(element: Element): Element {
   return copy;
 }
 
-function holds(element: Element, media: string): boolean {
-  return (
-    words(element) !== "" ||
-    element.matches(media) ||
-    element.querySelector(media) !== null
-  );
+/**
+ * Whether the page has put anything in `panel`: many leave a closed one empty
+ * until it is opened. Not whether an article would keep it, which cannot be
+ * told yet. A figure drawn by a script, or a formula whose every part is
+ * hidden from someone, looks like nothing until preparation has read it.
+ */
+function isFilled(panel: Element): boolean {
+  return words(panel) !== "" || panel.querySelector(":not(div)") !== null;
 }
 
 /** Whether the article has something of `element`. Asked once the videos and
  * the charts in it are what they will be: a player with neither a poster nor
  * an address a link can use has gone by then. */
 function isInTheArticle(element: Element): boolean {
-  return holds(element, "img[src]");
+  return (
+    words(element) !== "" ||
+    element.matches("img[src]") ||
+    element.querySelector("img[src]") !== null
+  );
 }
 
 /**
@@ -129,17 +143,16 @@ function tabGroups(doc: Document): TabGroup[] {
   for (const panels of byParent.values()) {
     const open = panels.filter((panel) => !hiddenOrWithinHidden(panel));
     if (open.length === 0) continue;
-    // The same sample in another language is not more of the article.
-    const oneSampleEach = open.every((panel) => holdsOnlyCode(panel));
+    // The same sample in another language is not more of the article. Both
+    // sides are asked without what the page hides, a copy button's "Copied!"
+    // most of all: it is in every one of them.
+    const oneSampleEach = open.every((panel) => holdsOnlyCode(shown(panel)));
     const closed = panels.filter((panel) => {
-      if (!readabilityHides(panel) || isWithheld(tabOf(panel, doc))) {
-        return false;
-      }
+      if (!readabilityHides(panel) || !isFilled(panel)) return false;
+      if (isWithheld(tabOf(panel, doc))) return false;
       const reads = shown(panel);
       return (
-        holds(reads, MEDIA) &&
-        !isOnlyAQuotation(reads) &&
-        !(oneSampleEach && holdsOnlyCode(reads))
+        !isOnlyAQuotation(reads) && !(oneSampleEach && holdsOnlyCode(reads))
       );
     });
     if (closed.length === 0) continue;
@@ -170,12 +183,21 @@ function tabOf(panel: Element, doc: Document): Element | null {
  * a wide screen says `hidden` in its class while it is on that screen. */
 function isWithheld(tab: Element | null): boolean {
   for (let node = tab; node !== null; node = node.parentElement) {
-    if (readabilityHides(node)) return true;
-    const classes = classListOf(node);
-    if (classes.some((token) => DISPLAY_AT_A_WIDTH.test(token))) continue;
-    if (pageHides(node)) return true;
+    if (readabilityHides(node) || hiddenAtEveryWidth(node)) return true;
   }
   return false;
+}
+
+function hiddenAtEveryWidth(element: Element): boolean {
+  const classes = classListOf(element);
+  return classes.some((token) => {
+    // Hidden at one width is on screen at the others.
+    if (AT_A_WIDTH.test(token) || !hidesElement(token, element)) return false;
+    const undone = UNDONE_BY.get(token);
+    return !classes.some((other) =>
+      undone?.test(AT_A_WIDTH.exec(other)?.[1] ?? ""),
+    );
+  });
 }
 
 /** Whether the page has a closed tab worth opening. False is almost every
