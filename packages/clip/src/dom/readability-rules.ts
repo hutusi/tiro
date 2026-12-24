@@ -151,10 +151,19 @@ export function pageHides(element: Element): boolean {
 /**
  * True when the page keeps `element` off the screen: `pageHides`, less
  * `aria-hidden`, which hides from a screen reader what everyone else can see —
- * a chart's drawing, a decorative picture, a formula as it is typeset.
+ * a chart's drawing, a decorative picture, a formula as it is typeset — and
+ * with `isCollapsed`, which Readability does not know.
  */
 export function offScreen(element: Element): boolean {
-  return hiddenByMarkup(element) || hiddenByClass(element);
+  return (
+    hiddenByMarkup(element) || isCollapsed(element) || hiddenByClass(element)
+  );
+}
+
+/** `visibility: collapse`, which hides as `hidden` does. Readability reads only
+ * the other, so this is no part of the tests that say what it will drop. */
+export function isCollapsed(element: Element): boolean {
+  return (element as HTMLElement).style?.visibility === "collapse";
 }
 
 /**

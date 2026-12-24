@@ -274,6 +274,59 @@ describe("a closed tab beside an open one the article keeps", () => {
     expect(markdown).not.toContain("**Two**");
   });
 
+  for (const [what, before] of [
+    ["a paragraph", `<p>To begin with. ${sentence}</p>`],
+    ["a paragraph in a box", `<div><p>To begin with. ${sentence}</p></div>`],
+    ["bare words", `To begin with. ${sentence}`],
+    ["a picture", '<p><img src="https://launch.example/a.png"></p>'],
+  ] as const) {
+    test(`is named when it comes to that heading after ${what}`, () => {
+      const { markdown } = clip(
+        article(
+          tabs([
+            { name: "One", body: example("First") },
+            { name: "Two", body: `${before}<h3>Two</h3>${example("Second")}` },
+          ]),
+        ),
+      );
+      const name = markdown.indexOf("**Two**");
+      expect(name).toBeGreaterThan(markdown.indexOf("First in full"));
+      expect(markdown.slice(name)).toMatch(
+        /^\*\*Two\*\*\n\n(To begin with|!\[).*\n\n### Two\n/,
+      );
+    });
+  }
+
+  for (const [what, list] of [
+    [
+      "what labels it",
+      ['aria-labelledby="t-tab-1"', 'aria-labelledby="t-tab-1 context"'],
+    ],
+    [
+      "what its tab controls",
+      ['aria-controls="t-panel-1"', 'aria-controls="status t-panel-1"'],
+    ],
+  ] as const) {
+    const other =
+      what === "what labels it"
+        ? /aria-controls="[^"]*"/g
+        : /aria-labelledby="[^"]*"/g;
+    const page = article(
+      tabs([
+        { name: "One", body: example("First") },
+        { name: "Two", body: example("Second") },
+        { name: "Three", body: example("Third") },
+      ]),
+    ).replace(list[0], list[1]);
+
+    test(`has its tab found in a list of ids, of ${what}`, () => {
+      const alone = page.replace(other, "");
+      expect(clip(alone).markdown).toContain("**Two**\n\nSecond in full");
+      const withheld = alone.replace('id="t-tab-1"', 'id="t-tab-1" hidden');
+      expect(clip(withheld).markdown).not.toContain("Second in full");
+    });
+  }
+
   test("keeps what is hidden inside it hidden", () => {
     const { markdown } = clip(
       article(
@@ -436,6 +489,7 @@ describe("what the page hides is not published by opening a tab", () => {
     "hidden",
     'aria-hidden="true"',
     'style="display:none"',
+    'style="visibility:collapse"',
     'class="hidden"',
     'class="sr-only"',
   ]) {
@@ -494,18 +548,20 @@ describe("what the page hides is not published by opening a tab", () => {
     expect(clip(page).markdown).not.toContain("Second in full");
   });
 
-  test("a panel whose own tab is withheld", () => {
-    const page = article(
-      tabs([
-        { name: "One", body: example("First") },
-        { name: "Two", body: example("Second") },
-        { name: "Three", body: example("Third") },
-      ]),
-    ).replace('id="t-tab-2"', 'id="t-tab-2" hidden');
-    const { markdown } = clip(page);
-    expect(markdown).toContain("Second in full");
-    expect(markdown).not.toContain("Third in full");
-  });
+  for (const attrs of ["hidden", 'style="visibility:collapse"']) {
+    test(`a panel whose own tab is withheld, by ${attrs}`, () => {
+      const page = article(
+        tabs([
+          { name: "One", body: example("First") },
+          { name: "Two", body: example("Second") },
+          { name: "Three", body: example("Third") },
+        ]),
+      ).replace('id="t-tab-2"', `id="t-tab-2" ${attrs}`);
+      const { markdown } = clip(page);
+      expect(markdown).toContain("Second in full");
+      expect(markdown).not.toContain("Third in full");
+    });
+  }
 
   const two = article(
     tabs([
@@ -616,6 +672,7 @@ describe("nothing kept off the screen in a tab gets out of it", () => {
     ["hidden", ""],
     ["style", "display: none"],
     ["style", "visibility: hidden"],
+    ["style", "visibility: collapse"],
     ["class", "d-none"],
   ];
   const page = (body: string) =>
@@ -677,6 +734,7 @@ describe("a tab's name", () => {
     "hidden",
     'aria-hidden="true"',
     'style="display:none"',
+    'style="visibility:collapse"',
     'class="d-none"',
     'class="hidden md:px-4"',
   ]) {
@@ -1048,6 +1106,34 @@ describe("a tab's name in the article Readability returned", () => {
     ).toBe(
       "<div><p><strong>One</strong></p>Shown.</div><p><strong>Two</strong></p><p><span>Opened.</span></p>",
     );
+  });
+
+  // Readability can take away the box a tab came in, and leave its blocks
+  // among the others.
+  const open = '<p data-tiro-tab="open-0-0">Shown.</p>';
+  const closed = 'data-tiro-tab="closed-0-1"';
+
+  test("is not written over a heading that says it, box or no box", () => {
+    const tab = `<h3 ${closed}>Two</h3><p ${closed}>Opened.</p>`;
+    for (const html of [tab, `<section ${closed}>${tab}</section>`]) {
+      expect(named(open + html)).not.toContain("<strong>Two</strong>");
+    }
+  });
+
+  test("is written over what comes before that heading, box or no box", () => {
+    const tab = `<p ${closed}>First of all.</p><h3 ${closed}>Two</h3>`;
+    expect(named(open + tab)).toContain(
+      "<p><strong>Two</strong></p><p>First of all.</p><h3>Two</h3>",
+    );
+    for (const lead of ["First of all.", "<p>First of all.</p>"]) {
+      expect(
+        named(
+          `${open}<section ${closed}>${lead}<h3 ${closed}>Two</h3></section>`,
+        ),
+      ).toContain(
+        `<section><p><strong>Two</strong></p>${lead}<h3>Two</h3></section>`,
+      );
+    }
   });
 
   test("is not written where nothing opened was kept", () => {

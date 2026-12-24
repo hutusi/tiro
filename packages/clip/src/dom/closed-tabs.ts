@@ -15,6 +15,7 @@ import { TAB_ATTR } from "./markers.ts";
 import {
   hiddenOrWithinHidden,
   hidesElement,
+  isCollapsed,
   offScreen,
   pageHides,
   readabilityHides,
@@ -76,7 +77,7 @@ function words(element: Element): string {
 function shown(element: Element): Element {
   const copy = element.cloneNode(true) as Element;
   for (const inside of Array.from(copy.querySelectorAll("*"))) {
-    if (inside.matches(NOT_TEXT) || pageHides(inside)) inside.remove();
+    if (inside.matches(NOT_TEXT) || isUnseen(inside)) inside.remove();
   }
   return copy;
 }
@@ -100,6 +101,12 @@ function isInTheArticle(element: Element): boolean {
     element.matches("img[src]") ||
     element.querySelector("img[src]") !== null
   );
+}
+
+/** Whether the page hides it by any means at all, from the screen or from a
+ * screen reader. */
+function isUnseen(element: Element): boolean {
+  return pageHides(element) || offScreen(element);
 }
 
 /**
@@ -172,15 +179,20 @@ function tabGroups(doc: Document): TabGroup[] {
   return groups;
 }
 
+/** The ids an attribute names. Each of these can name several. */
+function idsIn(element: Element, attribute: string): string[] {
+  return (element.getAttribute(attribute) ?? "").split(/\s+/).filter(Boolean);
+}
+
 function tabOf(panel: Element, doc: Document): Element | null {
-  const labelledBy = panel.getAttribute("aria-labelledby") ?? "";
+  const labelledBy = idsIn(panel, "aria-labelledby");
   const id = panel.getAttribute("id") ?? "";
   // Compared rather than selected on: an id is the page's, and React's hold
   // characters a selector would have to escape.
   const named = Array.from(doc.querySelectorAll('[role="tab"]')).filter(
     (tab) =>
-      (labelledBy !== "" && tab.getAttribute("id") === labelledBy) ||
-      (id !== "" && tab.getAttribute("aria-controls") === id),
+      labelledBy.includes(tab.getAttribute("id") ?? "") ||
+      idsIn(tab, "aria-controls").includes(id),
   );
   // A page can have one strip for a wide screen and one for a narrow.
   return named.find((tab) => !isWithheld(tab)) ?? named[0] ?? null;
@@ -195,7 +207,7 @@ function tabOf(panel: Element, doc: Document): Element | null {
 function isWithheld(tab: Element | null): boolean {
   const within: Element[] = [];
   for (let node = tab; node !== null; node = node.parentElement) {
-    if (readabilityHides(node)) return true;
+    if (readabilityHides(node) || isCollapsed(node)) return true;
     within.push(node);
   }
   const rules = within.map((node) => ({
@@ -379,7 +391,7 @@ export function settleTabs(doc: Document): void {
   // a `<div>` holds one paragraph it puts the paragraph in the `<div>`'s place
   // and moves on without asking whether the paragraph was hidden.
   for (const element of Array.from(doc.querySelectorAll(OPENED))) {
-    if (pageHides(element)) element.remove();
+    if (isUnseen(element)) element.remove();
   }
   // What preparation made is in the tab it was made in. In document order, so
   // a parent has its mark by the time a child asks for it.
@@ -484,11 +496,19 @@ export function nameTabs(html: string, names: TabNames, doc: Document): string {
         `[${TAB_ATTR}~="open-${number}"], [${TAB_ATTR}~="closed-${number}"]`,
       ),
     );
-    // One that opens with its own name as a heading has said it already.
-    const heading = tab.find((element) => /^H[1-6]$/i.test(element.tagName));
-    if (heading !== undefined && words(heading) === name) continue;
     let top = tab.find(isInTheArticle);
     if (top === undefined) continue;
+    // One that opens with its own name as a heading has said it already. One
+    // that comes to it later has not: what is above it would read as the tab
+    // before's.
+    const heading = tab.find((element) => /^H[1-6]$/i.test(element.tagName));
+    if (
+      heading !== undefined &&
+      words(heading) === name &&
+      opensWith(top, heading)
+    ) {
+      continue;
+    }
     const line = doc.createElement("p");
     const strong = doc.createElement("strong");
     strong.textContent = name;
@@ -510,6 +530,26 @@ export function nameTabs(html: string, names: TabNames, doc: Document): string {
     element.removeAttribute(TAB_ATTR);
   }
   return root.innerHTML;
+}
+
+/** Whether `heading` is the first thing the article has of the tab whose first
+ * element with anything in it is `top`. */
+function opensWith(top: Element, heading: Element): boolean {
+  if (!top.contains(heading)) return false;
+  let node: Element | null = heading;
+  while (node !== null && node !== top) {
+    let before = node.previousSibling;
+    while (before !== null) {
+      const isContent =
+        before.nodeType === 1
+          ? isInTheArticle(before as Element)
+          : before.nodeType === 3 && (before.textContent ?? "").trim() !== "";
+      if (isContent) return false;
+      before = before.previousSibling;
+    }
+    node = node.parentElement;
+  }
+  return true;
 }
 
 function parsed(doc: Document, html: string): Element {
