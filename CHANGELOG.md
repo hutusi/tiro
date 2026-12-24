@@ -14,6 +14,13 @@ numbers carry on unbroken.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A search that loses part of the index offers a retry.** When a file of the
+  search index failed to download, Pagefind hid it and searched without it, so
+  the page said there were no articles for words that have plenty. It now says
+  loading failed and offers to try again, as it does for the other failures.
+
 ## [0.21.0] - 2026-12-24
 
 ### Added

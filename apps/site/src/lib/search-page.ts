@@ -238,10 +238,11 @@ export function installSearch(
   let failed: number | null = null;
 
   // Pagefind remembers a failed load. An initialisation error is kept and
-  // thrown again by every later search, and a result body whose fetch
-  // failed stays failed for that instance. Asking it again cannot recover,
-  // so a retry reloads the page with the query in its address, which also
-  // picks up a new index if a deploy replaced it while the page was open.
+  // thrown again by every later search, and a result body or a file of the
+  // index whose fetch failed stays failed for that instance. Asking it again
+  // cannot recover, so a retry reloads the page with the query in its
+  // address, which also picks up a new index if a deploy replaced it while
+  // the page was open.
   const reloadWithQuery = () => {
     const url = new URL(location.href);
     url.searchParams.set("q", input.value.trim());
@@ -320,7 +321,8 @@ export function installSearch(
     } catch {
       // Pagefind could not load what the search needs: a dropped
       // connection, or a deploy that replaced the index while the page
-      // was open. The same retry as a page of results that failed.
+      // was open. The same retry as a page of results that failed. That a
+      // lost file of the index ends up here is `scripts/pagefind-errors.ts`.
       if (id !== request) return;
       clear();
       articles.hidden = false;
